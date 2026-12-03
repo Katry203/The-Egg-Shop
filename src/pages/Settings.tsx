@@ -1,0 +1,119 @@
+import { useRef, useState } from 'react';
+import { Card, Field, NumInput, PageHeader } from '../components/ui';
+import { emptyDB, normalizeDB, useStore } from '../lib/db';
+import { demoDB } from '../lib/demo';
+import { today } from '../lib/utils';
+
+export default function Settings() {
+  const { db, setSettings, replaceDB } = useStore();
+  const s = db.settings;
+  const [newCat, setNewCat] = useState('');
+  const [msg, setMsg] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const isEmpty = !db.sales.length && !db.purchases.length && !db.suppliers.length;
+
+  const exportBackup = () => {
+    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `egg-shop-backup-${today()}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    setMsg('تم تنزيل النسخة الاحتياطية ✓');
+  };
+
+  const importBackup = async (file: File) => {
+    try {
+      const data = normalizeDB(JSON.parse(await file.text()));
+      if (!confirm(`استرجاع النسخة دي هيمسح البيانات الحالية ويحط مكانها:\n${data.sales.length} فاتورة بيع، ${data.purchases.length} فاتورة شراء.\nمتأكد؟`)) return;
+      replaceDB(data);
+      setMsg('تم استرجاع النسخة الاحتياطية ✓');
+    } catch {
+      alert('الملف ده مش نسخة احتياطية صحيحة');
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title="الإعدادات" />
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card title="بيانات المحل">
+          <div className="space-y-3">
+            <Field label="اسم المحل">
+              <input className="input" value={s.shopName} onChange={e => setSettings({ shopName: e.target.value })} />
+            </Field>
+            <Field label="رصيد الخزنة في البداية" hint="الفلوس اللي كانت في الدرج أول ما بدأت تستخدم البرنامج">
+              <NumInput value={s.openingCash} onChange={v => setSettings({ openingCash: v })} />
+            </Field>
+            <Field label="نبهني لما المخزون يقل عن (كرتونة)">
+              <NumInput value={s.lowStockCartons} step="1" onChange={v => setSettings({ lowStockCartons: Math.floor(v) })} />
+            </Field>
+          </div>
+        </Card>
+
+        <Card title="بنود المصروفات">
+          <div className="mb-3 flex flex-wrap gap-2">
+            {s.expenseCategories.map(c => (
+              <span key={c} className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-3 py-1 text-sm">
+                {c}
+                <button className="text-stone-400 hover:text-rose-600" onClick={() => setSettings({ expenseCategories: s.expenseCategories.filter(x => x !== c) })} aria-label={`حذف ${c}`}>
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+          <form
+            className="flex gap-2"
+            onSubmit={e => {
+              e.preventDefault();
+              const v = newCat.trim();
+              if (v && !s.expenseCategories.includes(v)) setSettings({ expenseCategories: [...s.expenseCategories, v] });
+              setNewCat('');
+            }}
+          >
+            <input className="input" value={newCat} onChange={e => setNewCat(e.target.value)} placeholder="بند جديد" />
+            <button className="btn-secondary" type="submit">
+              إضافة
+            </button>
+          </form>
+        </Card>
+
+        <Card title="النسخ الاحتياطي">
+          <p className="mb-3 text-sm text-stone-600">البيانات متخزنة على الجهاز ده في المتصفح. خد نسخة احتياطية كل فترة واحفظها على فلاشة أو ابعتها لنفسك.</p>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-primary" onClick={exportBackup}>
+              ⬇ تنزيل نسخة احتياطية
+            </button>
+            <button className="btn-secondary" onClick={() => fileRef.current?.click()}>
+              ⬆ استرجاع نسخة
+            </button>
+            <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={e => e.target.files?.[0] && importBackup(e.target.files[0])} />
+          </div>
+          {msg && <p className="mt-2 text-sm font-semibold text-emerald-700">{msg}</p>}
+        </Card>
+
+        <Card title="بيانات تجريبية / مسح الكل">
+          <p className="mb-3 text-sm text-stone-600">عايز تجرب البرنامج الأول؟ حمّل بيانات تجريبية لأسبوعين (موردين، مبيعات، مصروفات). لما تخلص امسح كله وابدأ ببياناتك.</p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="btn-secondary"
+              onClick={() => {
+                if (isEmpty || confirm('ده هيمسح بياناتك الحالية ويحط بيانات تجريبية. متأكد؟')) replaceDB(demoDB());
+              }}
+            >
+              🧪 تحميل بيانات تجريبية
+            </button>
+            <button
+              className="btn-danger"
+              onClick={() => {
+                if (confirm('هيتم مسح كل البيانات نهائياً (مبيعات، مشتريات، موردين...). خد نسخة احتياطية الأول لو محتاجها.\n\nمتأكد؟')) replaceDB(emptyDB());
+              }}
+            >
+              مسح كل البيانات
+            </button>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}

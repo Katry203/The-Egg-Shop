@@ -1,0 +1,134 @@
+export type ID = string;
+/** تاريخ بصيغة YYYY-MM-DD */
+export type DateStr = string;
+
+export interface Product {
+  id: ID;
+  name: string;
+  /** عدد البيض في الكرتونة (افتراضي 30) */
+  perCarton: number;
+  /** سعر بيع الكرتونة */
+  cartonPrice: number;
+  /** سعر بيع البيضة الواحدة */
+  eggPrice: number;
+  active: boolean;
+  createdAt: number;
+}
+
+/** مورد أو عميل */
+export interface Party {
+  id: ID;
+  name: string;
+  phone?: string;
+  notes?: string;
+  /** رصيد أول المدة: للمورد = فلوس ليه عندي، للعميل = فلوس ليا عنده */
+  openingBalance: number;
+  createdAt: number;
+}
+
+export interface SaleLine {
+  productId: ID;
+  cartons: number;
+  eggs: number;
+  cartonPrice: number;
+  eggPrice: number;
+}
+
+export interface Sale {
+  id: ID;
+  no: number;
+  date: DateStr;
+  customerId?: ID;
+  lines: SaleLine[];
+  discount: number;
+  total: number;
+  paid: number;
+  notes?: string;
+  createdAt: number;
+}
+
+export interface PurchaseLine {
+  productId: ID;
+  cartons: number;
+  eggs: number;
+  /** سعر شراء الكرتونة */
+  cartonCost: number;
+}
+
+export interface Purchase {
+  id: ID;
+  no: number;
+  date: DateStr;
+  supplierId: ID;
+  lines: PurchaseLine[];
+  total: number;
+  paid: number;
+  notes?: string;
+  createdAt: number;
+}
+
+export interface Payment {
+  id: ID;
+  date: DateStr;
+  partyId: ID;
+  amount: number;
+  notes?: string;
+  createdAt: number;
+}
+
+export interface Expense {
+  id: ID;
+  date: DateStr;
+  category: string;
+  amount: number;
+  notes?: string;
+  createdAt: number;
+}
+
+export type AdjustmentReason = 'broken' | 'stocktake' | 'opening' | 'other';
+
+export interface Adjustment {
+  id: ID;
+  date: DateStr;
+  productId: ID;
+  /** فرق عدد البيض (سالب = نقص) */
+  eggs: number;
+  reason: AdjustmentReason;
+  notes?: string;
+  createdAt: number;
+}
+
+export interface CashEntry {
+  id: ID;
+  date: DateStr;
+  kind: 'in' | 'out';
+  amount: number;
+  notes?: string;
+  createdAt: number;
+}
+
+export interface Settings {
+  shopName: string;
+  openingCash: number;
+  /** تنبيه لما المخزون يقل عن عدد الكراتين ده */
+  lowStockCartons: number;
+  expenseCategories: string[];
+}
+
+export interface DB {
+  version: 1;
+  settings: Settings;
+  products: Product[];
+  suppliers: Party[];
+  customers: Party[];
+  sales: Sale[];
+  purchases: Purchase[];
+  supplierPayments: Payment[];
+  customerPayments: Payment[];
+  expenses: Expense[];
+  adjustments: Adjustment[];
+  cashEntries: CashEntry[];
+  counters: { sale: number; purchase: number };
+}
+
+export type CollectionKey = Exclude<keyof DB, 'version' | 'settings' | 'counters'>;
