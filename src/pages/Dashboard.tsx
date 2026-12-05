@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import DailyChart from '../components/DailyChart';
 import { Badge, Card, Empty, PageHeader, Stat } from '../components/ui';
@@ -23,6 +24,10 @@ export default function Dashboard() {
   const customerDues = db.customers.map(p => ({ p, bal: customerBalance(db, p.id) })).filter(x => x.bal > 0).sort((a, b) => b.bal - a.bal);
   const lowStock = db.products.filter(p => p.active && (stock[p.id] ?? 0) < db.settings.lowStockCartons * p.perCarton);
   const isNew = !db.sales.length && !db.purchases.length && !db.suppliers.length;
+  const lastBackup = db.settings.lastBackupAt;
+  const [now] = useState(() => Date.now());
+  const backupDays = lastBackup ? Math.floor((now - lastBackup) / 86400000) : null;
+  const needBackup = !isNew && db.sales.length >= 5 && (backupDays === null || backupDays >= 7);
 
   return (
     <div className="space-y-5">
@@ -37,12 +42,26 @@ export default function Dashboard() {
             <Link to="/purchases" className="btn-secondary">
               + استلام بيض
             </Link>
+            <Link to="/products?prices=1" className="btn-secondary">
+              💲 الأسعار
+            </Link>
             <Link to="/reports" className="btn-secondary">
               📊 تقرير اليوم
             </Link>
           </>
         }
       />
+
+      {needBackup && (
+        <div className="card flex flex-wrap items-center justify-between gap-3 border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-700">
+          <span>
+            💾 {backupDays === null ? 'لسه ماخدتش نسخة احتياطية من بياناتك.' : `آخر نسخة احتياطية من ${backupDays} يوم.`} البيانات متخزنة على الجهاز ده بس — خد نسخة واحفظها في مكان تاني.
+          </span>
+          <Link to="/settings" className="btn-secondary btn-sm">
+            خد نسخة دلوقتي
+          </Link>
+        </div>
+      )}
 
       {isNew && (
         <div className="card border-brand-200 bg-brand-50 p-5">
@@ -65,7 +84,7 @@ export default function Dashboard() {
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <Stat label="مبيعات النهارده" value={fmtMoney(s.salesTotal)} hint={`${s.salesCount} فاتورة`} tone="amber" icon="🛒" />
+        <Stat label="مبيعات النهارده" value={fmtMoney(s.salesTotal)} hint={`${s.salesCount} فاتورة • ربح ${fmtMoney(s.netProfit)}`} tone="amber" icon="🛒" />
         <Stat label="بيض اتباع النهارده" value={fmtEggs(s.eggsSold) || '0'} hint={`${s.eggsSold.toLocaleString('en-US')} بيضة`} icon="🥚" />
         <Stat label="بيض استلمته النهارده" value={fmtEggs(s.eggsIn) || '0'} hint={fmtMoney(s.purchasesTotal)} icon="🚚" />
         <Stat label="دفعت للموردين النهارده" value={fmtMoney(s.paidToSuppliers)} icon="💸" />

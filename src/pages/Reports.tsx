@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Card, DateRange, Empty, PageHeader, Stat, TableWrap } from '../components/ui';
 import { useDB } from '../lib/db';
 import { periodSummary } from '../lib/selectors';
-import { dayName, fmtDate, fmtEggs, fmtMoney, today } from '../lib/utils';
+import { downloadCSV, openWhatsApp, reportText } from '../lib/share';
+import { addDays, dayName, fmtDate, fmtEggs, fmtMoney, today } from '../lib/utils';
+
+const MAX_DAYS = 92;
 
 export default function Reports() {
   const db = useDB();
@@ -12,6 +15,40 @@ export default function Reports() {
   const pName = (id: string) => db.products.find(p => p.id === id)?.name ?? '—';
   const pc = (id: string) => db.products.find(p => p.id === id)?.perCarton ?? 30;
   const sName = (id: string) => db.suppliers.find(s => s.id === id)?.name ?? '—';
+  // تفصيل يوم بيوم لما الفترة أكتر من يوم
+  const days = useMemo(() => {
+    if (single) return [];
+    const out: { date: string; s: ReturnType<typeof periodSummary> }[] = [];
+    for (let d = range.to; d >= range.from && out.length < MAX_DAYS; d = addDays(d, -1)) out.push({ date: d, s: periodSummary(db, d, d) });
+    return out;
+  }, [db, range, single]);
+
+  const exportCSV = () => {
+    const rows: (string | number)[][] = [
+      [db.settings.shopName, `${range.from} → ${range.to}`],
+      [],
+      ['البند', 'القيمة'],
+      ['بيض مستلم (بيضة)', r.eggsIn],
+      ['بيض مباع (بيضة)', r.eggsSold],
+      ['بيض مكسور (بيضة)', r.eggsBroken],
+      ['المبيعات', r.salesTotal],
+      ['منها آجل', r.salesCredit],
+      ['قيمة المشتريات', r.purchasesTotal],
+      ['مدفوع للموردين', r.paidToSuppliers],
+      ['المصروفات', r.expensesTotal],
+      ['تكلفة البيض المباع', r.cogs],
+      ['صافي الربح', r.netProfit],
+      ['الخزنة أول الفترة', r.openingCash],
+      ['الخزنة آخر الفترة', r.closingCash],
+      [],
+      ['الصنف', 'أول الفترة', 'استلام', 'بيع', 'كسر', 'تسويات', 'آخر الفترة', 'قيمة المبيعات'],
+      ...r.byProduct.map(p => [pName(p.productId), p.opening, p.eggsIn, p.eggsSold, p.eggsBroken, p.eggsAdjusted, p.closing, p.salesValue]),
+    ];
+    if (days.length)
+      rows.push([], ['اليوم', 'بيض مستلم', 'بيض مباع', 'المبيعات', 'مدفوع للموردين', 'المصروفات', 'صافي الربح'], ...days.map(({ date, s }) => [date, s.eggsIn, s.eggsSold, s.salesTotal, s.paidToSuppliers, s.expensesTotal, s.netProfit]));
+    downloadCSV(`تقرير-${range.from}_${range.to}.csv`, rows);
+  };
+
   const periodLabel = single ? `${dayName(range.from)} ${fmtDate(range.from)}` : `من ${fmtDate(range.from)} إلى ${fmtDate(range.to)}`;
 
   return (
@@ -20,9 +57,17 @@ export default function Reports() {
         title={single ? 'التقرير اليومي' : 'تقرير الفترة'}
         subtitle={periodLabel}
         actions={
-          <button className="btn-secondary" onClick={() => window.print()}>
-            🖨 طباعة التقرير
-          </button>
+          <>
+            <button className="btn-secondary" onClick={() => window.print()}>
+              🖨 طباعة
+            </button>
+            <button className="btn-secondary" onClick={exportCSV}>
+              📥 Excel
+            </button>
+            <button className="btn-secondary" onClick={() => openWhatsApp(reportText(db, r))}>
+              📱 واتساب
+            </button>
+          </>
         }
       />
       <DateRange from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} />
@@ -81,6 +126,42 @@ export default function Reports() {
         </Card>
       </div>
 
+      {days.length > 0 && (
+        <Card title="يوم بيوم" bodyClass="">
+          <TableWrap>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>اليوم</th>
+                  <th>استلام</th>
+                  <th>بيع</th>
+                  <th>المبيعات</th>
+                  <th>دفعت للموردين</th>
+                  <th>مصروفات</th>
+                  <th>صافي الربح</th>
+                </tr>
+              </thead>
+              <tbody>
+                {days.map(({ date, s }) => (
+                  <tr key={date} className="cursor-pointer" onClick={() => setRange({ from: date, to: date })} title="افتح تقرير اليوم ده">
+                    <td className="whitespace-nowrap">
+                      <span className="text-stone-500">{dayName(date)}</span> <span className="num">{fmtDate(date)}</span>
+                    </td>
+                    <td className="whitespace-nowrap">{fmtEggs(s.eggsIn) || '—'}</td>
+                    <td className="whitespace-nowrap">{fmtEggs(s.eggsSold) || '—'}</td>
+                    <td className="num font-semibold">{fmtMoney(s.salesTotal)}</td>
+                    <td className="num">{fmtMoney(s.paidToSuppliers)}</td>
+                    <td className="num">{fmtMoney(s.expensesTotal)}</td>
+                    <td className={`num font-bold ${s.netProfit < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{fmtMoney(s.netProfit)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+          {days.length === MAX_DAYS && <div className="p-3 text-center text-xs text-stone-400">بيظهر آخر {MAX_DAYS} يوم بس</div>}
+        </Card>
+      )}
+
       <Card title="المخزون حسب الصنف" bodyClass="">
         <TableWrap>
           <table className="table">
@@ -100,12 +181,12 @@ export default function Reports() {
               {r.byProduct.map(p => (
                 <tr key={p.productId}>
                   <td className="font-bold">{pName(p.productId)}</td>
-                  <td>{fmtEggs(p.opening, pc(p.productId))}</td>
-                  <td className="text-emerald-700">{fmtEggs(p.eggsIn, pc(p.productId))}</td>
-                  <td className="text-sky-700">{fmtEggs(p.eggsSold, pc(p.productId))}</td>
+                  <td className="whitespace-nowrap">{fmtEggs(p.opening, pc(p.productId))}</td>
+                  <td className="whitespace-nowrap text-emerald-700">{fmtEggs(p.eggsIn, pc(p.productId))}</td>
+                  <td className="whitespace-nowrap text-sky-700">{fmtEggs(p.eggsSold, pc(p.productId))}</td>
                   <td className="text-rose-600">{p.eggsBroken ? `${p.eggsBroken} بيضة` : '0'}</td>
                   <td>{p.eggsAdjusted ? fmtEggs(p.eggsAdjusted, pc(p.productId)) : '0'}</td>
-                  <td className="font-bold">{fmtEggs(p.closing, pc(p.productId))}</td>
+                  <td className="whitespace-nowrap font-bold">{fmtEggs(p.closing, pc(p.productId))}</td>
                   <td className="num">{fmtMoney(p.salesValue)}</td>
                 </tr>
               ))}
@@ -132,7 +213,7 @@ export default function Reports() {
                   {r.bySupplier.map(s => (
                     <tr key={s.supplierId}>
                       <td className="font-bold">{sName(s.supplierId)}</td>
-                      <td>{fmtEggs(s.eggs)}</td>
+                      <td className="whitespace-nowrap">{fmtEggs(s.eggs)}</td>
                       <td className="num">{fmtMoney(s.purchases)}</td>
                       <td className="num text-emerald-700">{fmtMoney(s.paid)}</td>
                       <td className={`num font-bold ${s.balance > 0 ? 'text-rose-600' : ''}`}>{fmtMoney(s.balance)}</td>

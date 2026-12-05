@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useStore } from '../lib/db';
 import { customerBalance, partyStatement, supplierBalance } from '../lib/selectors';
+import { openWhatsApp, statementText } from '../lib/share';
+import { useToast } from '../lib/toast';
 import type { Party } from '../lib/types';
 import { fmtDate, fmtMoney, today } from '../lib/utils';
 import { Card, Empty, Field, Modal, NumInput, PageHeader, Stat, TableWrap } from './ui';
@@ -32,6 +34,7 @@ const T = {
 
 export default function PartiesPage({ kind }: { kind: Kind }) {
   const { db, add, update, remove } = useStore();
+  const toast = useToast();
   const t = T[kind];
   const listKey = kind === 'supplier' ? 'suppliers' : 'customers';
   const payKey = kind === 'supplier' ? 'supplierPayments' : 'customerPayments';
@@ -59,6 +62,7 @@ export default function PartiesPage({ kind }: { kind: Kind }) {
     const data = { name: editing.name.trim(), phone: editing.phone?.trim() || undefined, notes: editing.notes?.trim() || undefined, openingBalance: editing.openingBalance ?? 0 };
     if (editing.id) update(listKey, editing.id, data);
     else add(listKey, data);
+    toast(editing.id ? 'تم حفظ التعديل' : `تم إضافة ${data.name}`);
     setEditing(null);
   };
 
@@ -110,6 +114,11 @@ export default function PartiesPage({ kind }: { kind: Kind }) {
                       <button className="btn-ghost btn-sm" onClick={() => setStatementOf(p)}>
                         كشف حساب
                       </button>
+                      {p.phone && (
+                        <button className="btn-ghost btn-sm" title="ابعت كشف الحساب واتساب" onClick={() => openWhatsApp(statementText(db, kind, p), p.phone)}>
+                          📱
+                        </button>
+                      )}
                       <button className="btn-ghost btn-sm" onClick={() => setEditing(p)}>
                         تعديل
                       </button>
@@ -117,7 +126,7 @@ export default function PartiesPage({ kind }: { kind: Kind }) {
                         className="btn-ghost btn-sm text-rose-500"
                         onClick={() => {
                           if (hasTx(p.id)) return alert(`مينفعش تحذف ${p.name} لأن ليه حركات مسجلة. امسح الفواتير والمدفوعات بتاعته الأول.`);
-                          if (confirm(`حذف ${p.name}؟`)) remove(listKey, p.id);
+                          remove(listKey, p.id, p.name);
                         }}
                       >
                         حذف
@@ -176,6 +185,7 @@ export default function PartiesPage({ kind }: { kind: Kind }) {
             onCancel={() => setPaying(null)}
             onSave={(date, amount, notes) => {
               add(payKey, { date, partyId: paying.id, amount, notes });
+              toast(`${kind === 'supplier' ? 'اتدفع' : 'اتحصّل'} ${fmtMoney(amount)} — ${paying.name}`);
               setPaying(null);
             }}
           />
@@ -256,9 +266,12 @@ function Statement({ kind, party }: { kind: Kind; party: Party }) {
           </tbody>
         </table>
       </TableWrap>
-      <div className="no-print mt-3">
+      <div className="no-print mt-3 flex gap-2">
         <button className="btn-secondary btn-sm" onClick={() => window.print()}>
           🖨 طباعة
+        </button>
+        <button className="btn-secondary btn-sm" onClick={() => openWhatsApp(statementText(db, kind, party), party.phone)}>
+          📱 ابعته واتساب
         </button>
       </div>
     </div>
@@ -292,7 +305,7 @@ function PaymentsLog({ kind }: { kind: Kind }) {
                   <td className="num font-bold">{fmtMoney(p.amount)}</td>
                   <td className="text-stone-500">{p.notes}</td>
                   <td>
-                    <button className="btn-ghost btn-sm text-rose-500" onClick={() => confirm('حذف العملية دي؟') && remove(payKey, p.id)}>
+                    <button className="btn-ghost btn-sm text-rose-500" onClick={() => remove(payKey, p.id, `عملية ${fmtMoney(p.amount)}`)}>
                       حذف
                     </button>
                   </td>

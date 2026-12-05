@@ -2,13 +2,14 @@ import { useRef, useState } from 'react';
 import { Card, Field, NumInput, PageHeader } from '../components/ui';
 import { emptyDB, normalizeDB, useStore } from '../lib/db';
 import { demoDB } from '../lib/demo';
+import { useToast } from '../lib/toast';
 import { today } from '../lib/utils';
 
 export default function Settings() {
   const { db, setSettings, replaceDB } = useStore();
   const s = db.settings;
   const [newCat, setNewCat] = useState('');
-  const [msg, setMsg] = useState('');
+  const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
   const isEmpty = !db.sales.length && !db.purchases.length && !db.suppliers.length;
 
@@ -19,17 +20,17 @@ export default function Settings() {
     a.download = `egg-shop-backup-${today()}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
-    setMsg('تم تنزيل النسخة الاحتياطية ✓');
+    setSettings({ lastBackupAt: Date.now() });
+    toast('تم تنزيل النسخة الاحتياطية — احفظها في مكان آمن');
   };
 
   const importBackup = async (file: File) => {
     try {
       const data = normalizeDB(JSON.parse(await file.text()));
       if (!confirm(`استرجاع النسخة دي هيمسح البيانات الحالية ويحط مكانها:\n${data.sales.length} فاتورة بيع، ${data.purchases.length} فاتورة شراء.\nمتأكد؟`)) return;
-      replaceDB(data);
-      setMsg('تم استرجاع النسخة الاحتياطية ✓');
+      replaceDB(data, 'تم استرجاع النسخة الاحتياطية');
     } catch {
-      alert('الملف ده مش نسخة احتياطية صحيحة');
+      toast('الملف ده مش نسخة احتياطية صحيحة', { tone: 'error' });
     }
   };
 
@@ -89,7 +90,6 @@ export default function Settings() {
             </button>
             <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={e => e.target.files?.[0] && importBackup(e.target.files[0])} />
           </div>
-          {msg && <p className="mt-2 text-sm font-semibold text-emerald-700">{msg}</p>}
         </Card>
 
         <Card title="بيانات تجريبية / مسح الكل">
@@ -98,7 +98,7 @@ export default function Settings() {
             <button
               className="btn-secondary"
               onClick={() => {
-                if (isEmpty || confirm('ده هيمسح بياناتك الحالية ويحط بيانات تجريبية. متأكد؟')) replaceDB(demoDB());
+                if (isEmpty || confirm('ده هيمسح بياناتك الحالية ويحط بيانات تجريبية. متأكد؟')) replaceDB(demoDB(), 'تم تحميل البيانات التجريبية');
               }}
             >
               🧪 تحميل بيانات تجريبية
@@ -106,7 +106,7 @@ export default function Settings() {
             <button
               className="btn-danger"
               onClick={() => {
-                if (confirm('هيتم مسح كل البيانات نهائياً (مبيعات، مشتريات، موردين...). خد نسخة احتياطية الأول لو محتاجها.\n\nمتأكد؟')) replaceDB(emptyDB());
+                if (confirm('هيتم مسح كل البيانات نهائياً (مبيعات، مشتريات، موردين...). خد نسخة احتياطية الأول لو محتاجها.\n\nمتأكد؟')) replaceDB(emptyDB(), 'تم مسح كل البيانات');
               }}
             >
               مسح كل البيانات

@@ -30,6 +30,7 @@ export const emptyDB = (): DB => {
     expenses: [],
     adjustments: [],
     cashEntries: [],
+    priceHistory: [],
     counters: { sale: 0, purchase: 0 },
   };
 };
@@ -65,11 +66,12 @@ export interface Store {
   db: DB;
   add<K extends CollectionKey>(key: K, item: NewItem<K>): Item<K>;
   update<K extends CollectionKey>(key: K, id: string, patch: Partial<Item<K>>): void;
-  remove<K extends CollectionKey>(key: K, id: string): void;
+  /** لو اتبعت label هيظهر إشعار فيه زرار تراجع */
+  remove<K extends CollectionKey>(key: K, id: string, label?: string): void;
   /** يحجز رقم الفاتورة التالي */
   nextNo(kind: 'sale' | 'purchase'): number;
   setSettings(patch: Partial<Settings>): void;
-  replaceDB(db: DB): void;
+  replaceDB(db: DB, label?: string): void;
 }
 
 export const StoreContext = createContext<Store | null>(null);

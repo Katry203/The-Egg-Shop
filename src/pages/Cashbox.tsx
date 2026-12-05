@@ -73,7 +73,7 @@ export default function Cashbox() {
                       <td className="num font-bold">{fmtMoney(balances[i])}</td>
                       <td>
                         {manualId && (
-                          <button className="btn-ghost btn-sm text-rose-500" onClick={() => confirm('حذف الحركة؟') && remove('cashEntries', manualId)}>
+                          <button className="btn-ghost btn-sm text-rose-500" onClick={() => remove('cashEntries', manualId, 'حركة الخزنة')}>
                             حذف
                           </button>
                         )}

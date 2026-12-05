@@ -13,6 +13,64 @@
   --color-brand-700: #b45309;
   --color-brand-800: #92400e;
   --color-brand-900: #78350f;
+  --color-surface: #ffffff;
+  --color-page: oklch(97% 0.001 106.424);
+  --color-series-1: #257de0;
+  --color-series-2: #f47230;
+}
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* الوضع الليلي: بنعيد تعريف ألوان الباليتة بدل ما نكتب dark: في كل مكان.
+   جوه screen بس عشان الطباعة تفضل فاتحة دايماً */
+@media screen {
+  html.dark {
+    color-scheme: dark;
+    --color-surface: #1d1b19;
+    --color-page: #131110;
+    --color-series-1: #338ced;
+    --color-series-2: #e76624;
+
+    --color-stone-50: #24211f;
+    --color-stone-100: #2b2826;
+    --color-stone-200: #37332f;
+    --color-stone-300: #4a4541;
+    --color-stone-400: #857e77;
+    --color-stone-500: #a19a93;
+    --color-stone-600: #bfb8b1;
+    --color-stone-700: #d4cec8;
+    --color-stone-800: #e6e1db;
+    --color-stone-900: #f5f1ec;
+
+    --color-brand-50: #2b2111;
+    --color-brand-100: #3b2c12;
+    --color-brand-200: #5c4215;
+    --color-brand-700: #fcd34d;
+    --color-brand-800: #fde68a;
+    --color-brand-900: #fef3c7;
+
+    --color-emerald-50: #10271f;
+    --color-emerald-100: #133628;
+    --color-emerald-200: #1b4f3d;
+    --color-emerald-600: #34d399;
+    --color-emerald-700: #6ee7b7;
+    --color-emerald-800: #a7f3d0;
+
+    --color-rose-50: #2e1519;
+    --color-rose-100: #42191f;
+    --color-rose-200: #66232e;
+    --color-rose-300: #9f3646;
+    --color-rose-700: #fda4af;
+    --color-rose-800: #fecdd3;
+
+    --color-sky-50: #0e2231;
+    --color-sky-100: #112f44;
+    --color-sky-200: #17465f;
+    --color-sky-700: #7dd3fc;
+  }
+  html.dark .card {
+    box-shadow: none;
+  }
 }
 
 html,
@@ -22,7 +80,7 @@ body,
 }
 
 body {
-  @apply bg-stone-100 text-stone-800 antialiased;
+  @apply bg-page text-stone-800 antialiased;
   font-family: var(--font-sans);
 }
 
@@ -33,16 +91,16 @@ body {
 
 @layer components {
   .card {
-    @apply rounded-2xl border border-stone-200 bg-white shadow-sm;
+    @apply rounded-2xl border border-stone-200 bg-surface shadow-sm;
   }
   .btn-primary {
     @apply btn bg-brand-500 text-white hover:bg-brand-600 shadow-sm;
   }
   .btn-secondary {
-    @apply btn border border-stone-300 bg-white text-stone-700 hover:bg-stone-50;
+    @apply btn border border-stone-300 bg-surface text-stone-700 hover:bg-stone-50;
   }
   .btn-danger {
-    @apply btn bg-rose-600 text-white hover:bg-rose-700;
+    @apply btn bg-rose-600 text-white hover:bg-rose-500;
   }
   .btn-ghost {
     @apply btn px-2 py-1 text-stone-500 hover:bg-stone-100 hover:text-stone-800;
@@ -51,7 +109,7 @@ body {
     @apply px-2.5 py-1 text-xs;
   }
   .input {
-    @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none transition
+    @apply w-full rounded-lg border border-stone-300 bg-surface px-3 py-2 text-sm outline-none transition
       focus:border-brand-500 focus:ring-2 focus:ring-brand-200 disabled:bg-stone-100;
   }
   .label {
@@ -67,7 +125,7 @@ body {
     @apply px-3 py-2 border-b border-stone-100 align-middle;
   }
   .table tbody tr:hover td {
-    @apply bg-brand-50/50;
+    @apply bg-brand-50/60;
   }
   .table tfoot td {
     @apply px-3 py-2 font-bold bg-stone-50 border-t border-stone-200;
@@ -95,5 +153,17 @@ input[type='number']::-webkit-inner-spin-button {
   }
   main {
     overflow: visible !important;
+  }
+  /* لو فيه نافذة مفتوحة (زي كشف الحساب) اطبعها هي بس */
+  body:has(> [data-modal]) #root {
+    display: none;
+  }
+  [data-modal] {
+    position: static !important;
+    background: none !important;
+    padding: 0 !important;
+  }
+  [data-modal] header button {
+    display: none;
   }
 }

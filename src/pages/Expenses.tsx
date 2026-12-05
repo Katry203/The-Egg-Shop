@@ -101,7 +101,7 @@ export default function Expenses() {
                       <td className="num font-bold">{fmtMoney(e.amount)}</td>
                       <td className="text-stone-500">{e.notes}</td>
                       <td>
-                        <button className="btn-ghost btn-sm text-rose-500" onClick={() => confirm('حذف المصروف؟') && remove('expenses', e.id)}>
+                        <button className="btn-ghost btn-sm text-rose-500" onClick={() => remove('expenses', e.id, `مصروف ${e.category}`)}>
                           حذف
                         </button>
                       </td>

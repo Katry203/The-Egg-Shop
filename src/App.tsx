@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { HashRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Sidebar from './layout/Sidebar';
 import TopNav from './layout/TopNav';
+import Toaster from './components/Toaster';
 import StoreProvider from './lib/StoreProvider';
 import Cashbox from './pages/Cashbox';
 import Customers from './pages/Customers';
@@ -28,6 +29,7 @@ export default function App() {
   const [menu, setMenu] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   return (
+    <Toaster>
     <StoreProvider>
       <HashRouter>
         <div className="flex h-full">
@@ -58,5 +60,6 @@ export default function App() {
         </div>
       </HashRouter>
     </StoreProvider>
+    </Toaster>
   );
 }

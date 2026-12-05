@@ -43,9 +43,9 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
   const db = useDB();
   return (
     <>
-      {open && <div className="fixed inset-0 z-30 bg-stone-900/30 lg:hidden" onClick={onClose} />}
+      {open && <div className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={onClose} />}
       <aside
-        className={`no-print fixed inset-y-0 start-0 z-40 w-60 shrink-0 flex-col border-e border-stone-200 bg-white shadow-xl lg:static lg:flex lg:shadow-none ${open ? 'flex' : 'hidden'}`}
+        className={`no-print fixed inset-y-0 start-0 z-40 w-60 shrink-0 flex-col border-e border-stone-200 bg-surface shadow-xl lg:static lg:flex lg:shadow-none ${open ? 'flex' : 'hidden'}`}
       >
         <div className="flex items-center gap-2 border-b border-stone-100 px-4 py-4">
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-100 text-2xl">🥚</span>

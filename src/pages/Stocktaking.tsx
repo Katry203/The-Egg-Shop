@@ -76,7 +76,7 @@ export default function Stocktaking() {
                 return (
                   <tr key={p.id}>
                     <td className="font-bold">{p.name}</td>
-                    <td>{fmtEggs(stock[p.id] ?? 0, p.perCarton)}</td>
+                    <td className="whitespace-nowrap">{fmtEggs(stock[p.id] ?? 0, p.perCarton)}</td>
                     <td className="w-28">
                       <NumInput value={counts[p.id]?.cartons ?? 0} step="1" onChange={v => setCount(p.id, { cartons: Math.floor(v) })} placeholder="—" />
                     </td>

@@ -1,15 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import LinesEditor from '../components/LinesEditor';
 import { newPurchaseLine } from '../lib/lines';
 import { Badge, Card, DateRange, Empty, Field, NumInput, PageHeader, TableWrap } from '../components/ui';
 import { useStore } from '../lib/db';
 import { supplierBalance } from '../lib/selectors';
-import type { PurchaseLine } from '../lib/types';
+import { useToast } from '../lib/toast';
+import type { Purchase, PurchaseLine } from '../lib/types';
 import { fmtDate, fmtEggs, fmtMoney, lineEggs, perCartonOf, purchaseLineTotal, round2, today } from '../lib/utils';
 
 export default function Purchases() {
-  const { db, add, remove, nextNo } = useStore();
+  const { db, add, update, remove, nextNo } = useStore();
+  const toast = useToast();
+  const formRef = useRef<HTMLDivElement>(null);
+  const [editing, setEditing] = useState<Purchase | null>(null);
 
   // آخر سعر شراء لكل صنف
   const lastCost = useMemo(() => {
@@ -33,10 +37,23 @@ export default function Purchases() {
   const prevBalance = supplierId ? supplierBalance(db, supplierId) : 0;
 
   const reset = () => {
+    setEditing(null);
     setLines([newPurchaseLine(first, first ? lastCost[first.id] ?? 0 : 0)]);
     setPaid(null);
     setNotes('');
+    setDate(today());
     setError('');
+  };
+
+  const startEdit = (p: Purchase) => {
+    setEditing(p);
+    setDate(p.date);
+    setSupplierId(p.supplierId);
+    setLines(p.lines.map(l => ({ ...l })));
+    setPaid(p.paid === p.total ? null : p.paid);
+    setNotes(p.notes ?? '');
+    setError('');
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const save = () => {
@@ -44,7 +61,15 @@ export default function Purchases() {
     const valid = lines.filter(l => l.productId && (l.cartons > 0 || l.eggs > 0));
     if (!valid.length) return setError('اكتب كمية لصنف واحد على الأقل');
     if (valid.some(l => l.cartonCost <= 0) && !confirm('فيه صنف من غير سعر شراء. تكمل؟')) return;
-    add('purchases', { no: nextNo('purchase'), date, supplierId, lines: valid, total, paid: paidValue, notes: notes.trim() || undefined });
+    if (paidValue > total) return setError('المدفوع أكبر من إجمالي الفاتورة');
+    const data = { date, supplierId, lines: valid, total, paid: paidValue, notes: notes.trim() || undefined };
+    if (editing) {
+      update('purchases', editing.id, data);
+      toast(`تم تعديل فاتورة الشراء #${editing.no}`);
+    } else {
+      const p = add('purchases', { no: nextNo('purchase'), ...data });
+      toast(`تم تسجيل استلام #${p.no} — ${fmtEggs(eggsOf(valid))}`);
+    }
     reset();
   };
 
@@ -57,7 +82,18 @@ export default function Purchases() {
     <div className="space-y-5">
       <PageHeader title="المشتريات (استلام بيض)" subtitle="كل بيض بتستلمه من مورد — بيزود المخزون، والباقي بيتسجل على حساب المورد" />
 
-      <Card title="فاتورة شراء جديدة">
+      <div ref={formRef} className="scroll-mt-4">
+      <Card
+        title={editing ? `✏️ تعديل فاتورة شراء #${editing.no}` : 'فاتورة شراء جديدة'}
+        className={editing ? 'ring-2 ring-brand-400' : ''}
+        actions={
+          editing && (
+            <button className="btn-secondary btn-sm" onClick={reset}>
+              إلغاء التعديل
+            </button>
+          )
+        }
+      >
         {!db.suppliers.length ? (
           <Empty>
             لازم تضيف مورد الأول من صفحة{' '}
@@ -109,7 +145,7 @@ export default function Purchases() {
             {error && <div className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
             <div className="mt-4 flex gap-2">
               <button className="btn-primary px-8" onClick={save}>
-                حفظ الاستلام
+                {editing ? 'حفظ التعديل' : 'حفظ الاستلام'}
               </button>
               <button className="btn-secondary" onClick={reset}>
                 مسح
@@ -118,6 +154,7 @@ export default function Purchases() {
           </>
         )}
       </Card>
+      </div>
 
       <Card title={`سجل المشتريات (${list.length})`} actions={<DateRange from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} />} bodyClass="">
         {list.length ? (
@@ -138,17 +175,26 @@ export default function Purchases() {
               </thead>
               <tbody>
                 {list.map(p => (
-                  <tr key={p.id}>
+                  <tr key={p.id} className={editing?.id === p.id ? 'bg-brand-50' : ''}>
                     <td className="num text-stone-500">{p.no}</td>
                     <td className="num">{fmtDate(p.date)}</td>
                     <td className="font-semibold">{supplierName(p.supplierId)}</td>
                     <td className="text-stone-600">{productNames(p.lines)}</td>
-                    <td>{fmtEggs(eggsOf(p.lines))}</td>
+                    <td className="whitespace-nowrap">{fmtEggs(eggsOf(p.lines))}</td>
                     <td className="num font-bold">{fmtMoney(p.total)}</td>
                     <td className="num">{fmtMoney(p.paid)}</td>
                     <td>{p.paid >= p.total ? <Badge tone="green">خالص</Badge> : <Badge tone="red">باقي {fmtMoney(p.total - p.paid)}</Badge>}</td>
-                    <td>
-                      <button className="btn-ghost btn-sm text-rose-500" onClick={() => confirm(`حذف فاتورة الشراء #${p.no}؟ الكمية هتتشال من المخزون.`) && remove('purchases', p.id)}>
+                    <td className="whitespace-nowrap">
+                      <button className="btn-ghost btn-sm" onClick={() => startEdit(p)}>
+                        تعديل
+                      </button>
+                      <button
+                        className="btn-ghost btn-sm text-rose-500"
+                        onClick={() => {
+                          if (editing?.id === p.id) reset();
+                          remove('purchases', p.id, `فاتورة شراء #${p.no}`);
+                        }}
+                      >
                         حذف
                       </button>
                     </td>
@@ -158,7 +204,7 @@ export default function Purchases() {
               <tfoot>
                 <tr>
                   <td colSpan={4}>الإجمالي</td>
-                  <td>{fmtEggs(list.reduce((a, p) => a + eggsOf(p.lines), 0))}</td>
+                  <td className="whitespace-nowrap">{fmtEggs(list.reduce((a, p) => a + eggsOf(p.lines), 0))}</td>
                   <td className="num">{fmtMoney(list.reduce((a, p) => a + p.total, 0))}</td>
                   <td className="num">{fmtMoney(list.reduce((a, p) => a + p.paid, 0))}</td>
                   <td colSpan={2}></td>

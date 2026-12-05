@@ -107,12 +107,25 @@ export interface CashEntry {
   createdAt: number;
 }
 
+export interface PriceChange {
+  id: ID;
+  date: DateStr;
+  productId: ID;
+  oldCartonPrice: number;
+  oldEggPrice: number;
+  cartonPrice: number;
+  eggPrice: number;
+  createdAt: number;
+}
+
 export interface Settings {
   shopName: string;
   openingCash: number;
   /** تنبيه لما المخزون يقل عن عدد الكراتين ده */
   lowStockCartons: number;
   expenseCategories: string[];
+  /** آخر مرة اتاخدت نسخة احتياطية */
+  lastBackupAt?: number;
 }
 
 export interface DB {
@@ -128,6 +141,7 @@ export interface DB {
   expenses: Expense[];
   adjustments: Adjustment[];
   cashEntries: CashEntry[];
+  priceHistory: PriceChange[];
   counters: { sale: number; purchase: number };
 }
 

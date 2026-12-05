@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { DateStr } from '../lib/types';
 import { addDays, num, startOfMonth, startOfWeek, today } from '../lib/utils';
 
@@ -29,7 +30,7 @@ export function Card({ title, actions, children, className = '', bodyClass = 'p-
 }
 
 const tones = {
-  default: 'bg-white',
+  default: 'bg-surface',
   amber: 'bg-brand-50 border-brand-200',
   green: 'bg-emerald-50 border-emerald-200',
   red: 'bg-rose-50 border-rose-200',
@@ -100,8 +101,8 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-stone-900/40 p-4 pt-[6vh]" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+  return createPortal(
+    <div data-modal className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-[6vh]" onMouseDown={e => e.target === e.currentTarget && onClose()}>
       <div className={`card w-full ${wide ? 'max-w-4xl' : 'max-w-lg'}`}>
         <header className="flex items-center justify-between border-b border-stone-100 px-5 py-3">
           <h2 className="text-lg font-bold">{title}</h2>
@@ -111,7 +112,8 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
         </header>
         <div className="p-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -127,7 +129,7 @@ export function DateRange({ from, to, onChange }: { from: DateStr; to: DateStr; 
   return (
     <div className="no-print flex flex-wrap items-center gap-2">
       {presets.map(([label, f, tt]) => (
-        <button key={label} className={`btn btn-sm ${from === f && to === tt ? 'bg-brand-500 text-white' : 'border border-stone-300 bg-white text-stone-600 hover:bg-stone-50'}`} onClick={() => onChange(f, tt)}>
+        <button key={label} className={`btn btn-sm ${from === f && to === tt ? 'bg-brand-500 text-white' : 'border border-stone-300 bg-surface text-stone-600 hover:bg-stone-50'}`} onClick={() => onChange(f, tt)}>
           {label}
         </button>
       ))}

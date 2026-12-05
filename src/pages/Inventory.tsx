@@ -100,7 +100,7 @@ export default function Inventory() {
                       <td className="text-stone-500">{m.ref}</td>
                       <td>
                         {m.adjustmentId && (
-                          <button className="btn-ghost btn-sm text-rose-500" onClick={() => confirm('حذف الحركة دي؟') && remove('adjustments', m.adjustmentId!)}>
+                          <button className="btn-ghost btn-sm text-rose-500" onClick={() => remove('adjustments', m.adjustmentId!, 'حركة المخزون')}>
                             حذف
                           </button>
                         )}

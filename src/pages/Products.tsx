@@ -1,17 +1,26 @@
 import { useState } from 'react';
-import { Badge, Card, Field, Modal, NumInput, PageHeader, TableWrap } from '../components/ui';
+import { useSearchParams } from 'react-router-dom';
+import { Badge, Card, Empty, Field, Modal, NumInput, PageHeader, TableWrap } from '../components/ui';
 import { useStore } from '../lib/db';
 import { avgCostPerEgg, stockByProduct } from '../lib/selectors';
+import { useToast } from '../lib/toast';
 import type { Product } from '../lib/types';
-import { fmtEggs, fmtMoney, round2 } from '../lib/utils';
+import { fmtDate, fmtEggs, fmtMoney, round2, today } from '../lib/utils';
 
 export default function Products() {
   const { db, add, update, remove } = useStore();
   const [editing, setEditing] = useState<Partial<Product> | null>(null);
+  const [params, setParams] = useSearchParams();
+  const pricesOpen = params.get('prices') === '1';
+  const setPricesOpen = (open: boolean) => setParams(open ? { prices: '1' } : {}, { replace: true });
+  const toast = useToast();
   const stock = stockByProduct(db);
   const avg = avgCostPerEgg(db);
 
   const used = (id: string) => db.sales.some(s => s.lines.some(l => l.productId === id)) || db.purchases.some(p => p.lines.some(l => l.productId === id)) || db.adjustments.some(a => a.productId === id);
+
+  const logPrice = (p: Product, cartonPrice: number, eggPrice: number) =>
+    add('priceHistory', { date: today(), productId: p.id, oldCartonPrice: p.cartonPrice, oldEggPrice: p.eggPrice, cartonPrice, eggPrice });
 
   const save = () => {
     if (!editing?.name?.trim()) return;
@@ -22,8 +31,11 @@ export default function Products() {
       eggPrice: editing.eggPrice ?? 0,
       active: editing.active ?? true,
     };
-    if (editing.id) update('products', editing.id, data);
-    else add('products', data);
+    if (editing.id) {
+      const old = db.products.find(p => p.id === editing.id);
+      if (old && (old.cartonPrice !== data.cartonPrice || old.eggPrice !== data.eggPrice)) logPrice(old, data.cartonPrice, data.eggPrice);
+      update('products', editing.id, data);
+    } else add('products', data);
     setEditing(null);
   };
 
@@ -33,9 +45,14 @@ export default function Products() {
         title="الأصناف والأسعار"
         subtitle="حدد أسعار البيع للكرتونة وللبيضة الواحدة لكل نوع"
         actions={
-          <button className="btn-primary" onClick={() => setEditing({ perCarton: 30, active: true })}>
-            + صنف جديد
-          </button>
+          <>
+            <button className="btn-primary" onClick={() => setPricesOpen(true)}>
+              💲 تحديث أسعار النهارده
+            </button>
+            <button className="btn-secondary" onClick={() => setEditing({ perCarton: 30, active: true })}>
+              + صنف جديد
+            </button>
+          </>
         }
       />
       <Card bodyClass="">
@@ -65,7 +82,7 @@ export default function Products() {
                     <td className="num font-semibold">{fmtMoney(p.eggPrice)}</td>
                     <td className="num text-stone-500">{costCarton ? fmtMoney(costCarton) : '—'}</td>
                     <td className={`num ${p.cartonPrice - costCarton >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>{costCarton ? fmtMoney(p.cartonPrice - costCarton) : '—'}</td>
-                    <td>{fmtEggs(stock[p.id] ?? 0, p.perCarton)}</td>
+                    <td className="whitespace-nowrap">{fmtEggs(stock[p.id] ?? 0, p.perCarton)}</td>
                     <td>{p.active ? <Badge tone="green">شغال</Badge> : <Badge>موقوف</Badge>}</td>
                     <td className="whitespace-nowrap">
                       <button className="btn-ghost btn-sm" onClick={() => setEditing(p)}>
@@ -76,7 +93,7 @@ export default function Products() {
                         onClick={() => {
                           if (used(p.id)) {
                             if (confirm(`"${p.name}" ليه حركات مسجلة، مينفعش يتحذف. توقفه بدل كده؟`)) update('products', p.id, { active: false });
-                          } else if (confirm(`حذف "${p.name}"؟`)) remove('products', p.id);
+                          } else remove('products', p.id, p.name);
                         }}
                       >
                         حذف
@@ -90,6 +107,57 @@ export default function Products() {
         </TableWrap>
       </Card>
       <p className="text-sm text-stone-500">💡 متوسط التكلفة بيتحسب أوتوماتيك من فواتير الشراء، وبيستخدم في حساب الربح في التقارير.</p>
+
+      <Card title="سجل تغيير الأسعار" bodyClass="">
+        {db.priceHistory.length ? (
+          <TableWrap>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>الصنف</th>
+                  <th>الكرتونة</th>
+                  <th>البيضة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...db.priceHistory]
+                  .sort((a, b) => b.createdAt - a.createdAt)
+                  .slice(0, 30)
+                  .map(h => (
+                    <tr key={h.id}>
+                      <td className="num">{fmtDate(h.date)}</td>
+                      <td>{db.products.find(p => p.id === h.productId)?.name ?? '—'}</td>
+                      <td className="num">
+                        <PriceDelta from={h.oldCartonPrice} to={h.cartonPrice} />
+                      </td>
+                      <td className="num">
+                        <PriceDelta from={h.oldEggPrice} to={h.eggPrice} />
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        ) : (
+          <Empty>لسه مفيش تغيير في الأسعار</Empty>
+        )}
+      </Card>
+
+      <Modal wide open={pricesOpen} onClose={() => setPricesOpen(false)} title="💲 تحديث أسعار البيع">
+        <PriceUpdater
+          products={db.products.filter(p => p.active)}
+          onCancel={() => setPricesOpen(false)}
+          onSave={changes => {
+            for (const c of changes) {
+              logPrice(c.product, c.cartonPrice, c.eggPrice);
+              update('products', c.product.id, { cartonPrice: c.cartonPrice, eggPrice: c.eggPrice });
+            }
+            setPricesOpen(false);
+            toast(changes.length ? `تم تحديث أسعار ${changes.length} صنف` : 'مفيش أسعار اتغيرت', { tone: changes.length ? 'success' : 'info' });
+          }}
+        />
+      </Modal>
 
       <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? 'تعديل صنف' : 'صنف جديد'}>
         {editing && (
@@ -129,6 +197,96 @@ export default function Products() {
           </form>
         )}
       </Modal>
+    </div>
+  );
+}
+
+function PriceDelta({ from, to }: { from: number; to: number }) {
+  if (from === to) return <span className="text-stone-400">{fmtMoney(to)}</span>;
+  const up = to > from;
+  return (
+    <span>
+      <span className="text-stone-400 line-through">{fmtMoney(from)}</span> ← <b>{fmtMoney(to)}</b>{' '}
+      <span className={up ? 'text-rose-600' : 'text-emerald-700'}>
+        {up ? '▲' : '▼'} {fmtMoney(Math.abs(to - from))}
+      </span>
+    </span>
+  );
+}
+
+type PriceRow = { cartonPrice: number; eggPrice: number };
+
+/** تعديل أسعار كل الأصناف مرة واحدة (أسعار البيض بتتغير كتير) */
+function PriceUpdater({ products, onSave, onCancel }: { products: Product[]; onSave: (changes: (PriceRow & { product: Product })[]) => void; onCancel: () => void }) {
+  const [rows, setRows] = useState<Record<string, PriceRow>>(() => Object.fromEntries(products.map(p => [p.id, { cartonPrice: p.cartonPrice, eggPrice: p.eggPrice }])));
+  const [bump, setBump] = useState(0);
+  const set = (id: string, patch: Partial<PriceRow>) => setRows(r => ({ ...r, [id]: { ...r[id], ...patch } }));
+  // سعر البيضة = الكرتونة ÷ العدد، مقرّب لأعلى ربع جنيه
+  const eggFromCarton = (p: Product, carton: number) => Math.ceil((carton / p.perCarton) * 4) / 4;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-2 rounded-xl bg-stone-50 p-3">
+        <Field label="زوّد / قلّل كل الكراتين بمبلغ" className="w-48">
+          <input type="number" className="input num" value={bump || ''} placeholder="مثلاً 5 أو -5" onChange={e => setBump(parseFloat(e.target.value) || 0)} />
+        </Field>
+        <button
+          className="btn-secondary"
+          disabled={!bump}
+          onClick={() => {
+            // البيضة بتزيد بنصيبها من الزيادة (مقرّب لأقرب ربع جنيه) عشان نحافظ على فرق سعر الفرط
+            setRows(r => Object.fromEntries(products.map(p => [p.id, { cartonPrice: Math.max(0, r[p.id].cartonPrice + bump), eggPrice: Math.max(0, Math.round((r[p.id].eggPrice + bump / p.perCarton) * 4) / 4) }])));
+            setBump(0);
+          }}
+        >
+          طبّق على الكل
+        </button>
+      </div>
+      <TableWrap>
+        <table className="table">
+          <thead>
+            <tr>
+              <th>الصنف</th>
+              <th>السعر القديم</th>
+              <th>سعر الكرتونة الجديد</th>
+              <th>سعر البيضة الجديد</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {products.map(p => (
+              <tr key={p.id}>
+                <td className="font-bold">{p.name}</td>
+                <td className="num text-stone-500">
+                  {fmtMoney(p.cartonPrice)} / {fmtMoney(p.eggPrice)}
+                </td>
+                <td className="w-32">
+                  <NumInput value={rows[p.id].cartonPrice} onChange={v => set(p.id, { cartonPrice: v })} />
+                </td>
+                <td className="w-28">
+                  <NumInput value={rows[p.id].eggPrice} onChange={v => set(p.id, { eggPrice: v })} />
+                </td>
+                <td>
+                  <button className="btn-ghost btn-sm" title="سعر البيضة = الكرتونة ÷ عدد البيض (مقرّب لأعلى)" onClick={() => set(p.id, { eggPrice: eggFromCarton(p, rows[p.id].cartonPrice) })}>
+                    احسب البيضة
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableWrap>
+      <div className="flex gap-2">
+        <button
+          className="btn-primary"
+          onClick={() => onSave(products.filter(p => rows[p.id].cartonPrice !== p.cartonPrice || rows[p.id].eggPrice !== p.eggPrice).map(p => ({ product: p, ...rows[p.id] })))}
+        >
+          حفظ الأسعار
+        </button>
+        <button className="btn-secondary" onClick={onCancel}>
+          إلغاء
+        </button>
+      </div>
     </div>
   );
 }

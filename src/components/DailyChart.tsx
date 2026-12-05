@@ -10,8 +10,8 @@ export interface DayPoint {
 
 // الألوان من باليتة متحقق منها لعمى الألوان (slot 1 أزرق + slot 2 برتقالي)
 const SERIES = [
-  { key: 'sales' as const, label: 'المبيعات', color: '#257de0' },
-  { key: 'purchases' as const, label: 'المشتريات', color: '#f47230' },
+  { key: 'sales' as const, label: 'المبيعات', color: 'var(--color-series-1)' },
+  { key: 'purchases' as const, label: 'المشتريات', color: 'var(--color-series-2)' },
 ];
 
 /** رسم أعمدة بسيط: مبيعات ومشتريات كل يوم */
@@ -53,7 +53,7 @@ export default function DailyChart({ data }: { data: DayPoint[] }) {
                   <div key={s.key} className="w-[30%] max-w-3.5 rounded-t" style={{ height: `${(d[s.key] / nice) * 100}%`, minHeight: d[s.key] ? 2 : 0, background: s.color }} />
                 ))}
                 {hover === i && (
-                  <div className="pointer-events-none absolute bottom-full z-10 mb-1 w-max rounded-lg bg-stone-900 px-3 py-2 text-xs text-white shadow-lg">
+                  <div className="pointer-events-none absolute bottom-full z-10 mb-1 w-max rounded-lg bg-neutral-900 px-3 py-2 text-xs text-white shadow-lg">
                     <div className="mb-1 font-bold">{fmtDate(d.date)}</div>
                     {SERIES.map(s => (
                       <div key={s.key} className="flex items-center gap-1.5">
