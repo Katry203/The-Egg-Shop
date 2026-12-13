@@ -1,5 +1,5 @@
 import type { DateStr, DB, ID } from './types';
-import { addDays, inRange, lineEggs, perCartonOf, purchaseLineTotal, round2, saleLineTotal } from './utils';
+import { addDays, inRange, isPiece, lineEggs, perCartonOf, purchaseLineTotal, qtyTotals, round2, saleLineTotal } from './utils';
 
 const sum = (xs: number[]) => round2(xs.reduce((a, b) => a + b, 0));
 
@@ -180,6 +180,8 @@ export interface ProductSummary {
 export interface SupplierSummary {
   supplierId: ID;
   eggs: number;
+  /** الأصناف بالقطعة */
+  pieces: number;
   purchases: number;
   paid: number;
   balance: number;
@@ -222,10 +224,12 @@ export function periodSummary(db: DB, from: DateStr, to: DateStr) {
   }
 
   const bySupplier: Record<ID, SupplierSummary> = {};
-  const S = (id: ID) => (bySupplier[id] ??= { supplierId: id, eggs: 0, purchases: 0, paid: 0, balance: supplierBalance(db, id) });
+  const S = (id: ID) => (bySupplier[id] ??= { supplierId: id, eggs: 0, pieces: 0, purchases: 0, paid: 0, balance: supplierBalance(db, id) });
   for (const pu of purchases) {
     const r = S(pu.supplierId);
-    r.eggs += pu.lines.reduce((a, l) => a + lineEggs(l, pc(l.productId)), 0);
+    const q = qtyTotals(db.products, pu.lines);
+    r.eggs += q.eggs;
+    r.pieces += q.pieces;
     r.purchases = round2(r.purchases + pu.total);
     r.paid = round2(r.paid + pu.paid);
   }
@@ -238,6 +242,11 @@ export function periodSummary(db: DB, from: DateStr, to: DateStr) {
   for (const e of expenses) expensesByCategory[e.category] = round2((expensesByCategory[e.category] ?? 0) + e.amount);
 
   const products = Object.values(byProduct);
+  // البيض والقطع بيتجمعوا لوحدهم — مينفعش نجمع بيضة على قطعة
+  const piece = (id: ID) => isPiece(db.products.find(p => p.id === id));
+  const eggRows = products.filter(p => !piece(p.productId));
+  const pieceRows = products.filter(p => piece(p.productId));
+  const total = (rows: ProductSummary[], k: 'eggsIn' | 'eggsSold' | 'eggsBroken') => rows.reduce((a, p) => a + p[k], 0);
   const salesTotal = sum(sales.map(s => s.total));
   const salesPaid = sum(sales.map(s => s.paid));
   const purchasesTotal = sum(purchases.map(p => p.total));
@@ -255,9 +264,12 @@ export function periodSummary(db: DB, from: DateStr, to: DateStr) {
     to,
     salesCount: sales.length,
     purchasesCount: purchases.length,
-    eggsIn: products.reduce((a, p) => a + p.eggsIn, 0),
-    eggsSold: products.reduce((a, p) => a + p.eggsSold, 0),
-    eggsBroken: products.reduce((a, p) => a + p.eggsBroken, 0),
+    eggsIn: total(eggRows, 'eggsIn'),
+    eggsSold: total(eggRows, 'eggsSold'),
+    eggsBroken: total(eggRows, 'eggsBroken'),
+    piecesIn: total(pieceRows, 'eggsIn'),
+    piecesSold: total(pieceRows, 'eggsSold'),
+    piecesBroken: total(pieceRows, 'eggsBroken'),
     salesTotal,
     salesPaid,
     salesCredit: round2(salesTotal - salesPaid),

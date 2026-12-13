@@ -2,15 +2,22 @@ export type ID = string;
 /** تاريخ بصيغة YYYY-MM-DD */
 export type DateStr = string;
 
+/** egg = بيض بيتباع بالكرتونة وبالبيضة، piece = صنف تاني بيتباع بالقطعة */
+export type ProductUnit = 'egg' | 'piece';
+
 export interface Product {
   id: ID;
   name: string;
-  /** عدد البيض في الكرتونة (افتراضي 30) */
+  /** نوع الصنف (لو مش متحدد يبقى بيض — عشان البيانات القديمة) */
+  unit?: ProductUnit;
+  /** عدد البيض في الكرتونة (افتراضي 30) — للأصناف بالقطعة دايماً 1 */
   perCarton: number;
-  /** سعر بيع الكرتونة */
+  /** سعر بيع الكرتونة — للأصناف بالقطعة = سعر القطعة */
   cartonPrice: number;
-  /** سعر بيع البيضة الواحدة */
+  /** سعر بيع البيضة الواحدة — للأصناف بالقطعة = سعر القطعة */
   eggPrice: number;
+  /** للأصناف بالقطعة: نبهني لما المخزون يقل عن العدد ده */
+  minStock?: number;
   active: boolean;
   createdAt: number;
 }

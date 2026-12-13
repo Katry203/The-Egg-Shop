@@ -4,7 +4,7 @@ import DailyChart from '../components/DailyChart';
 import { Badge, Card, Empty, PageHeader, Stat } from '../components/ui';
 import { useDB } from '../lib/db';
 import { cashBalance, customerBalance, periodSummary, stockByProduct, supplierBalance } from '../lib/selectors';
-import { addDays, dayName, fmtDate, fmtEggs, fmtMoney, today } from '../lib/utils';
+import { addDays, dayName, fmtDate, fmtMoney, fmtQty, fmtTotals, lowStockLimit, productIcon, today } from '../lib/utils';
 
 export default function Dashboard() {
   const db = useDB();
@@ -22,7 +22,7 @@ export default function Dashboard() {
 
   const supplierDues = db.suppliers.map(p => ({ p, bal: supplierBalance(db, p.id) })).filter(x => x.bal > 0).sort((a, b) => b.bal - a.bal);
   const customerDues = db.customers.map(p => ({ p, bal: customerBalance(db, p.id) })).filter(x => x.bal > 0).sort((a, b) => b.bal - a.bal);
-  const lowStock = db.products.filter(p => p.active && (stock[p.id] ?? 0) < db.settings.lowStockCartons * p.perCarton);
+  const lowStock = db.products.filter(p => p.active && (stock[p.id] ?? 0) < lowStockLimit(p, db.settings));
   const isNew = !db.sales.length && !db.purchases.length && !db.suppliers.length;
   const lastBackup = db.settings.lastBackupAt;
   const [now] = useState(() => Date.now());
@@ -40,7 +40,7 @@ export default function Dashboard() {
               + بيع جديد
             </Link>
             <Link to="/purchases" className="btn-secondary">
-              + استلام بيض
+              + استلام بضاعة
             </Link>
             <Link to="/products?prices=1" className="btn-secondary">
               💲 الأسعار
@@ -85,8 +85,8 @@ export default function Dashboard() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <Stat label="مبيعات النهارده" value={fmtMoney(s.salesTotal)} hint={`${s.salesCount} فاتورة • ربح ${fmtMoney(s.netProfit)}`} tone="amber" icon="🛒" />
-        <Stat label="بيض اتباع النهارده" value={fmtEggs(s.eggsSold) || '0'} hint={`${s.eggsSold.toLocaleString('en-US')} بيضة`} icon="🥚" />
-        <Stat label="بيض استلمته النهارده" value={fmtEggs(s.eggsIn) || '0'} hint={fmtMoney(s.purchasesTotal)} icon="🚚" />
+        <Stat label="اتباع النهارده" value={fmtTotals({ eggs: s.eggsSold, pieces: s.piecesSold })} hint={`${s.eggsSold.toLocaleString('en-US')} بيضة`} icon="🥚" />
+        <Stat label="استلمته النهارده" value={fmtTotals({ eggs: s.eggsIn, pieces: s.piecesIn })} hint={fmtMoney(s.purchasesTotal)} icon="🚚" />
         <Stat label="دفعت للموردين النهارده" value={fmtMoney(s.paidToSuppliers)} icon="💸" />
         <Stat label="مصروفات النهارده" value={fmtMoney(s.expensesTotal)} icon="🧾" />
         <Stat label="فلوس الخزنة دلوقتي" value={fmtMoney(cash)} tone={cash >= 0 ? 'green' : 'red'} icon="💰" />
@@ -106,9 +106,11 @@ export default function Dashboard() {
                 const low = lowStock.includes(p);
                 return (
                   <li key={p.id} className="flex items-center justify-between gap-2">
-                    <span className="whitespace-nowrap font-semibold">🥚 {p.name}</span>
+                    <span className="whitespace-nowrap font-semibold">
+                      {productIcon(p)} {p.name}
+                    </span>
                     <span className={`num text-sm font-bold ${low ? 'text-rose-600' : ''}`}>
-                      {fmtEggs(q, p.perCarton)} {low && <Badge tone="red">قرب يخلص</Badge>}
+                      {fmtQty(q, p)} {low && <Badge tone="red">قرب يخلص</Badge>}
                     </span>
                   </li>
                 );

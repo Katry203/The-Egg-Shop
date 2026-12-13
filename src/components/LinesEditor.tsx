@@ -1,6 +1,6 @@
 import { newPurchaseLine, newSaleLine } from '../lib/lines';
 import type { Product, PurchaseLine, SaleLine } from '../lib/types';
-import { fmtEggs, fmtNum, purchaseLineTotal, saleLineTotal } from '../lib/utils';
+import { fmtNum, fmtQty, isPiece, purchaseLineTotal, saleLineTotal } from '../lib/utils';
 import { NumInput } from './ui';
 
 interface SaleProps {
@@ -38,8 +38,10 @@ export default function LinesEditor(props: SaleProps | PurchaseProps) {
 
   const onProduct = (i: number, id: string) => {
     const p = prod(id);
-    if (props.mode === 'sale') set(i, { productId: id, cartonPrice: p?.cartonPrice ?? 0, eggPrice: p?.eggPrice ?? 0 });
-    else set(i, { productId: id, cartonCost: props.lastCost[id] ?? 0 });
+    // الصنف بالقطعة ملوش كراتين: الكمية كلها بتتكتب في خانة العدد
+    const piece = isPiece(p) ? { cartons: 0 } : {};
+    if (props.mode === 'sale') set(i, { productId: id, cartonPrice: p?.cartonPrice ?? 0, eggPrice: p?.eggPrice ?? 0, ...piece });
+    else set(i, { productId: id, cartonCost: props.lastCost[id] ?? 0, ...piece });
   };
 
   return (
@@ -50,14 +52,14 @@ export default function LinesEditor(props: SaleProps | PurchaseProps) {
             <tr>
               <th className="min-w-36">الصنف</th>
               <th>كراتين</th>
-              <th>بيض فرط</th>
+              <th>بيض فرط / قطع</th>
               {props.mode === 'sale' ? (
                 <>
                   <th>سعر الكرتونة</th>
-                  <th>سعر البيضة</th>
+                  <th>سعر البيضة / القطعة</th>
                 </>
               ) : (
-                <th>تكلفة الكرتونة</th>
+                <th>تكلفة الكرتونة / القطعة</th>
               )}
               <th>الإجمالي</th>
               <th></th>
@@ -67,6 +69,7 @@ export default function LinesEditor(props: SaleProps | PurchaseProps) {
             {props.lines.map((l, i) => {
               const p = prod(l.productId);
               const pc = p?.perCarton ?? 30;
+              const piece = isPiece(p);
               const total = props.mode === 'sale' ? saleLineTotal(l as SaleLine) : purchaseLineTotal(l as PurchaseLine, pc);
               const avail = props.mode === 'sale' ? props.stock[l.productId] ?? 0 : null;
               return (
@@ -78,22 +81,23 @@ export default function LinesEditor(props: SaleProps | PurchaseProps) {
                       </option>
                       {active.map(p => (
                         <option key={p.id} value={p.id}>
-                          {p.name}
+                          {isPiece(p) ? `📦 ${p.name}` : p.name}
                         </option>
                       ))}
                     </select>
-                    {avail !== null && l.productId && <div className={`mt-0.5 text-xs ${avail <= 0 ? 'text-rose-600' : 'text-stone-500'}`}>المتاح: {fmtEggs(avail, pc)}</div>}
+                    {avail !== null && l.productId && <div className={`mt-0.5 text-xs ${avail <= 0 ? 'text-rose-600' : 'text-stone-500'}`}>المتاح: {fmtQty(avail, p)}</div>}
                   </td>
                   <td className="w-24">
-                    <NumInput value={l.cartons} step="1" onChange={v => set(i, { cartons: Math.floor(v) })} />
+                    {piece ? <Dash /> : <NumInput value={l.cartons} step="1" onChange={v => set(i, { cartons: Math.floor(v) })} />}
                   </td>
                   <td className="w-24">
-                    <NumInput value={l.eggs} step="1" onChange={v => set(i, { eggs: Math.floor(v) })} />
+                    <NumInput value={l.eggs} step="1" onChange={v => set(i, { eggs: Math.floor(v) })} placeholder={piece ? 'العدد' : undefined} />
+                    {piece && <div className="mt-0.5 text-xs text-stone-500">قطعة</div>}
                   </td>
                   {props.mode === 'sale' ? (
                     <>
                       <td className="w-28">
-                        <NumInput value={(l as SaleLine).cartonPrice} onChange={v => set(i, { cartonPrice: v })} />
+                        {piece ? <Dash /> : <NumInput value={(l as SaleLine).cartonPrice} onChange={v => set(i, { cartonPrice: v })} />}
                       </td>
                       <td className="w-24">
                         <NumInput value={(l as SaleLine).eggPrice} onChange={v => set(i, { eggPrice: v })} />
@@ -124,3 +128,5 @@ export default function LinesEditor(props: SaleProps | PurchaseProps) {
     </div>
   );
 }
+
+const Dash = () => <div className="text-center text-stone-300" title="الصنف ده بيتباع بالقطعة">—</div>;

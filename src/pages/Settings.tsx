@@ -46,7 +46,7 @@ export default function Settings() {
             <Field label="رصيد الخزنة في البداية" hint="الفلوس اللي كانت في الدرج أول ما بدأت تستخدم البرنامج">
               <NumInput value={s.openingCash} onChange={v => setSettings({ openingCash: v })} />
             </Field>
-            <Field label="نبهني لما المخزون يقل عن (كرتونة)">
+            <Field label="نبهني لما مخزون البيض يقل عن (كرتونة)" hint="الأصناف بالقطعة ليها حد تنبيه خاص بيها من صفحة الأصناف">
               <NumInput value={s.lowStockCartons} step="1" onChange={v => setSettings({ lowStockCartons: Math.floor(v) })} />
             </Field>
           </div>

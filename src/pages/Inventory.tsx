@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Badge, Card, Empty, Field, Modal, NumInput, PageHeader, Stat, TableWrap } from '../components/ui';
 import { useStore } from '../lib/db';
 import { avgCostPerEgg, stockByProduct, stockMovements, movementLabels } from '../lib/selectors';
-import { fmtDate, fmtEggs, fmtMoney, round2, today } from '../lib/utils';
+import { fmtDate, fmtEggs, fmtMoney, fmtPieces, fmtQty, isPiece, lowStockLimit, productIcon, round2, today } from '../lib/utils';
 
 export default function Inventory() {
   const { db, add, remove } = useStore();
@@ -13,17 +13,19 @@ export default function Inventory() {
   const moves = stockMovements(db).filter(m => !filter || m.productId === filter);
   const shown = moves.slice(0, 200);
 
-  const totalEggs = db.products.reduce((a, p) => a + (stock[p.id] ?? 0), 0);
+  const totalEggs = db.products.filter(p => !isPiece(p)).reduce((a, p) => a + (stock[p.id] ?? 0), 0);
+  const pieceProducts = db.products.filter(isPiece);
+  const totalPieces = pieceProducts.reduce((a, p) => a + (stock[p.id] ?? 0), 0);
   const totalValue = round2(db.products.reduce((a, p) => a + Math.max(0, stock[p.id] ?? 0) * (avg[p.id] ?? 0), 0));
   const sellValue = round2(db.products.reduce((a, p) => a + (Math.max(0, stock[p.id] ?? 0) / p.perCarton) * p.cartonPrice, 0));
   const productName = (id: string) => db.products.find(p => p.id === id)?.name ?? '—';
-  const pcOf = (id: string) => db.products.find(p => p.id === id)?.perCarton ?? 30;
+  const prodOf = (id: string) => db.products.find(p => p.id === id);
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="المخزون"
-        subtitle="رصيد البيض الحالي وكل حركة دخول وخروج"
+        subtitle="رصيد البيض والأصناف الحالي وكل حركة دخول وخروج"
         actions={
           <button className="btn-danger" onClick={() => setBreakage(true)}>
             تسجيل كسر / تالف
@@ -32,7 +34,13 @@ export default function Inventory() {
       />
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="إجمالي البيض في المحل" value={fmtEggs(totalEggs)} hint={`${totalEggs.toLocaleString('en-US')} بيضة`} tone="amber" icon="🥚" />
+        <Stat
+          label="إجمالي البيض في المحل"
+          value={fmtEggs(totalEggs)}
+          hint={`${totalEggs.toLocaleString('en-US')} بيضة${pieceProducts.length ? ` • أصناف تانية: ${fmtPieces(totalPieces)}` : ''}`}
+          tone="amber"
+          icon="🥚"
+        />
         <Stat label="قيمة المخزون بسعر الشراء" value={fmtMoney(totalValue)} icon="📦" />
         <Stat label="قيمة المخزون بسعر البيع" value={fmtMoney(sellValue)} hint={`ربح متوقع: ${fmtMoney(sellValue - totalValue)}`} tone="green" icon="💵" />
       </div>
@@ -40,16 +48,20 @@ export default function Inventory() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {db.products.map(p => {
           const s = stock[p.id] ?? 0;
-          const low = s < db.settings.lowStockCartons * p.perCarton;
+          const low = s < lowStockLimit(p, db.settings);
           return (
             <div key={p.id} className={`card p-4 ${low ? 'border-rose-300 bg-rose-50' : ''}`}>
               <div className="flex items-center justify-between">
-                <span className="font-bold">🥚 {p.name}</span>
+                <span className="font-bold">
+                  {productIcon(p)} {p.name}
+                </span>
                 {low ? <Badge tone="red">قرب يخلص</Badge> : <Badge tone="green">متوفر</Badge>}
               </div>
-              <div className="num mt-2 text-2xl font-extrabold">{fmtEggs(s, p.perCarton)}</div>
+              <div className="num mt-2 text-2xl font-extrabold">{fmtQty(s, p)}</div>
               <div className="mt-1 text-xs text-stone-500">
-                {s.toLocaleString('en-US')} بيضة • متوسط تكلفة الكرتونة {fmtMoney(round2((avg[p.id] ?? 0) * p.perCarton))}
+                {isPiece(p)
+                  ? `متوسط تكلفة القطعة ${fmtMoney(round2(avg[p.id] ?? 0))}`
+                  : `${s.toLocaleString('en-US')} بيضة • متوسط تكلفة الكرتونة ${fmtMoney(round2((avg[p.id] ?? 0) * p.perCarton))}`}
               </div>
             </div>
           );
@@ -95,7 +107,7 @@ export default function Inventory() {
                       </td>
                       <td className={`num font-bold ${m.eggs >= 0 ? 'text-emerald-700' : 'text-rose-600'}`} dir="rtl">
                         {m.eggs > 0 ? '+' : ''}
-                        {fmtEggs(m.eggs, pcOf(m.productId))}
+                        {fmtQty(m.eggs, prodOf(m.productId))}
                       </td>
                       <td className="text-stone-500">{m.ref}</td>
                       <td>
@@ -117,7 +129,7 @@ export default function Inventory() {
         {moves.length > shown.length && <div className="p-3 text-center text-xs text-stone-400">بيظهر آخر {shown.length} حركة بس</div>}
       </Card>
 
-      <Modal open={breakage} onClose={() => setBreakage(false)} title="تسجيل بيض مكسور / تالف">
+      <Modal open={breakage} onClose={() => setBreakage(false)} title="تسجيل كسر / تالف">
         <BreakageForm
           onCancel={() => setBreakage(false)}
           onSave={(productId, eggs, date, notes) => {
@@ -137,8 +149,9 @@ function BreakageForm({ onSave, onCancel }: { onSave: (productId: string, eggs: 
   const [eggs, setEggs] = useState(0);
   const [date, setDate] = useState(today());
   const [notes, setNotes] = useState('');
-  const pc = db.products.find(p => p.id === productId)?.perCarton ?? 30;
-  const total = cartons * pc + eggs;
+  const product = db.products.find(p => p.id === productId);
+  const piece = isPiece(product);
+  const total = piece ? eggs : cartons * (product?.perCarton ?? 30) + eggs;
   return (
     <form
       className="space-y-3"
@@ -156,14 +169,20 @@ function BreakageForm({ onSave, onCancel }: { onSave: (productId: string, eggs: 
           ))}
         </select>
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="كراتين">
-          <NumInput value={cartons} step="1" onChange={v => setCartons(Math.floor(v))} />
-        </Field>
-        <Field label="بيض">
+      {piece ? (
+        <Field label="عدد القطع">
           <NumInput value={eggs} step="1" onChange={v => setEggs(Math.floor(v))} autoFocus />
         </Field>
-      </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="كراتين">
+            <NumInput value={cartons} step="1" onChange={v => setCartons(Math.floor(v))} />
+          </Field>
+          <Field label="بيض">
+            <NumInput value={eggs} step="1" onChange={v => setEggs(Math.floor(v))} autoFocus />
+          </Field>
+        </div>
+      )}
       <Field label="التاريخ">
         <input type="date" className="input" value={date} onChange={e => setDate(e.target.value || today())} />
       </Field>
@@ -172,7 +191,7 @@ function BreakageForm({ onSave, onCancel }: { onSave: (productId: string, eggs: 
       </Field>
       <div className="flex gap-2 pt-2">
         <button className="btn-danger" type="submit" disabled={total <= 0}>
-          خصم {total > 0 ? fmtEggs(total, pc) : ''} من المخزون
+          خصم {total > 0 ? fmtQty(total, product) : ''} من المخزون
         </button>
         <button className="btn-secondary" type="button" onClick={onCancel}>
           إلغاء

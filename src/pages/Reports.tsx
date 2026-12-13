@@ -3,7 +3,7 @@ import { Card, DateRange, Empty, PageHeader, Stat, TableWrap } from '../componen
 import { useDB } from '../lib/db';
 import { periodSummary } from '../lib/selectors';
 import { downloadCSV, openWhatsApp, reportText } from '../lib/share';
-import { addDays, dayName, fmtDate, fmtEggs, fmtMoney, today } from '../lib/utils';
+import { addDays, dayName, fmtDate, fmtQty, fmtMoney, fmtTotals, today } from '../lib/utils';
 
 const MAX_DAYS = 92;
 
@@ -13,7 +13,8 @@ export default function Reports() {
   const r = periodSummary(db, range.from, range.to);
   const single = range.from === range.to;
   const pName = (id: string) => db.products.find(p => p.id === id)?.name ?? '—';
-  const pc = (id: string) => db.products.find(p => p.id === id)?.perCarton ?? 30;
+  const prod = (id: string) => db.products.find(p => p.id === id);
+  const brokenText = (eggs: number, pieces: number) => [eggs ? `${eggs} بيضة` : '', pieces ? `${pieces} قطعة` : ''].filter(Boolean).join(' + ') || '0';
   const sName = (id: string) => db.suppliers.find(s => s.id === id)?.name ?? '—';
   // تفصيل يوم بيوم لما الفترة أكتر من يوم
   const days = useMemo(() => {
@@ -31,21 +32,24 @@ export default function Reports() {
       ['بيض مستلم (بيضة)', r.eggsIn],
       ['بيض مباع (بيضة)', r.eggsSold],
       ['بيض مكسور (بيضة)', r.eggsBroken],
+      ['أصناف بالقطعة مستلمة (قطعة)', r.piecesIn],
+      ['أصناف بالقطعة مباعة (قطعة)', r.piecesSold],
+      ['أصناف بالقطعة تالفة (قطعة)', r.piecesBroken],
       ['المبيعات', r.salesTotal],
       ['منها آجل', r.salesCredit],
       ['قيمة المشتريات', r.purchasesTotal],
       ['مدفوع للموردين', r.paidToSuppliers],
       ['المصروفات', r.expensesTotal],
-      ['تكلفة البيض المباع', r.cogs],
+      ['تكلفة البضاعة المباعة', r.cogs],
       ['صافي الربح', r.netProfit],
       ['الخزنة أول الفترة', r.openingCash],
       ['الخزنة آخر الفترة', r.closingCash],
       [],
-      ['الصنف', 'أول الفترة', 'استلام', 'بيع', 'كسر', 'تسويات', 'آخر الفترة', 'قيمة المبيعات'],
-      ...r.byProduct.map(p => [pName(p.productId), p.opening, p.eggsIn, p.eggsSold, p.eggsBroken, p.eggsAdjusted, p.closing, p.salesValue]),
+      ['الصنف', 'الوحدة', 'أول الفترة', 'استلام', 'بيع', 'كسر', 'تسويات', 'آخر الفترة', 'قيمة المبيعات'],
+      ...r.byProduct.map(p => [pName(p.productId), prod(p.productId)?.unit === 'piece' ? 'قطعة' : 'بيضة', p.opening, p.eggsIn, p.eggsSold, p.eggsBroken, p.eggsAdjusted, p.closing, p.salesValue]),
     ];
     if (days.length)
-      rows.push([], ['اليوم', 'بيض مستلم', 'بيض مباع', 'المبيعات', 'مدفوع للموردين', 'المصروفات', 'صافي الربح'], ...days.map(({ date, s }) => [date, s.eggsIn, s.eggsSold, s.salesTotal, s.paidToSuppliers, s.expensesTotal, s.netProfit]));
+      rows.push([], ['اليوم', 'بيض مستلم', 'بيض مباع', 'قطع مستلمة', 'قطع مباعة', 'المبيعات', 'مدفوع للموردين', 'المصروفات', 'صافي الربح'], ...days.map(({ date, s }) => [date, s.eggsIn, s.eggsSold, s.piecesIn, s.piecesSold, s.salesTotal, s.paidToSuppliers, s.expensesTotal, s.netProfit]));
     downloadCSV(`تقرير-${range.from}_${range.to}.csv`, rows);
   };
 
@@ -77,11 +81,16 @@ export default function Reports() {
 
       {/* البيض */}
       <section>
-        <h2 className="mb-2 font-bold text-stone-700">🥚 حركة البيض</h2>
+        <h2 className="mb-2 font-bold text-stone-700">🥚 حركة البضاعة</h2>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Stat label="بيض استلمته من الموردين" value={fmtEggs(r.eggsIn) || '0'} hint={`${r.purchasesCount} فاتورة شراء`} tone="blue" />
-          <Stat label="بيض اتباع (خرج)" value={fmtEggs(r.eggsSold) || '0'} hint={`${r.salesCount} فاتورة بيع`} tone="amber" />
-          <Stat label="بيض اتكسر / تالف" value={r.eggsBroken ? `${r.eggsBroken} بيضة` : '0'} hint={r.brokenCost ? `خسارة ${fmtMoney(r.brokenCost)}` : undefined} tone={r.eggsBroken ? 'red' : 'default'} />
+          <Stat label="استلمته من الموردين" value={fmtTotals({ eggs: r.eggsIn, pieces: r.piecesIn })} hint={`${r.purchasesCount} فاتورة شراء`} tone="blue" />
+          <Stat label="اتباع (خرج)" value={fmtTotals({ eggs: r.eggsSold, pieces: r.piecesSold })} hint={`${r.salesCount} فاتورة بيع`} tone="amber" />
+          <Stat
+            label="اتكسر / تالف"
+            value={brokenText(r.eggsBroken, r.piecesBroken)}
+            hint={r.brokenCost ? `خسارة ${fmtMoney(r.brokenCost)}` : undefined}
+            tone={r.eggsBroken || r.piecesBroken ? 'red' : 'default'}
+          />
         </div>
       </section>
 
@@ -101,7 +110,7 @@ export default function Reports() {
           <Rows
             rows={[
               ['المبيعات', r.salesTotal],
-              ['(-) تكلفة البيض المباع', -r.cogs],
+              ['(-) تكلفة البضاعة المباعة', -r.cogs],
               ['= مجمل الربح', r.grossProfit, 'bold'],
               ['(-) المصروفات', -r.expensesTotal],
               ['(-) خسارة الكسر', -r.brokenCost],
@@ -147,8 +156,8 @@ export default function Reports() {
                     <td className="whitespace-nowrap">
                       <span className="text-stone-500">{dayName(date)}</span> <span className="num">{fmtDate(date)}</span>
                     </td>
-                    <td className="whitespace-nowrap">{fmtEggs(s.eggsIn) || '—'}</td>
-                    <td className="whitespace-nowrap">{fmtEggs(s.eggsSold) || '—'}</td>
+                    <td className="whitespace-nowrap">{fmtTotals({ eggs: s.eggsIn, pieces: s.piecesIn })}</td>
+                    <td className="whitespace-nowrap">{fmtTotals({ eggs: s.eggsSold, pieces: s.piecesSold })}</td>
                     <td className="num font-semibold">{fmtMoney(s.salesTotal)}</td>
                     <td className="num">{fmtMoney(s.paidToSuppliers)}</td>
                     <td className="num">{fmtMoney(s.expensesTotal)}</td>
@@ -181,12 +190,12 @@ export default function Reports() {
               {r.byProduct.map(p => (
                 <tr key={p.productId}>
                   <td className="font-bold">{pName(p.productId)}</td>
-                  <td className="whitespace-nowrap">{fmtEggs(p.opening, pc(p.productId))}</td>
-                  <td className="whitespace-nowrap text-emerald-700">{fmtEggs(p.eggsIn, pc(p.productId))}</td>
-                  <td className="whitespace-nowrap text-sky-700">{fmtEggs(p.eggsSold, pc(p.productId))}</td>
-                  <td className="text-rose-600">{p.eggsBroken ? `${p.eggsBroken} بيضة` : '0'}</td>
-                  <td>{p.eggsAdjusted ? fmtEggs(p.eggsAdjusted, pc(p.productId)) : '0'}</td>
-                  <td className="whitespace-nowrap font-bold">{fmtEggs(p.closing, pc(p.productId))}</td>
+                  <td className="whitespace-nowrap">{fmtQty(p.opening, prod(p.productId))}</td>
+                  <td className="whitespace-nowrap text-emerald-700">{fmtQty(p.eggsIn, prod(p.productId))}</td>
+                  <td className="whitespace-nowrap text-sky-700">{fmtQty(p.eggsSold, prod(p.productId))}</td>
+                  <td className="text-rose-600">{prod(p.productId)?.unit === 'piece' ? brokenText(0, p.eggsBroken) : brokenText(p.eggsBroken, 0)}</td>
+                  <td>{p.eggsAdjusted ? fmtQty(p.eggsAdjusted, prod(p.productId)) : '0'}</td>
+                  <td className="whitespace-nowrap font-bold">{fmtQty(p.closing, prod(p.productId))}</td>
                   <td className="num">{fmtMoney(p.salesValue)}</td>
                 </tr>
               ))}
@@ -213,7 +222,7 @@ export default function Reports() {
                   {r.bySupplier.map(s => (
                     <tr key={s.supplierId}>
                       <td className="font-bold">{sName(s.supplierId)}</td>
-                      <td className="whitespace-nowrap">{fmtEggs(s.eggs)}</td>
+                      <td className="whitespace-nowrap">{fmtTotals(s)}</td>
                       <td className="num">{fmtMoney(s.purchases)}</td>
                       <td className="num text-emerald-700">{fmtMoney(s.paid)}</td>
                       <td className={`num font-bold ${s.balance > 0 ? 'text-rose-600' : ''}`}>{fmtMoney(s.balance)}</td>

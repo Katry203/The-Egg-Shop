@@ -3,7 +3,7 @@ import { Card, Field, NumInput, PageHeader, TableWrap } from '../components/ui';
 import { useStore } from '../lib/db';
 import { avgCostPerEgg, stockByProduct } from '../lib/selectors';
 import type { AdjustmentReason } from '../lib/types';
-import { fmtEggs, fmtMoney, today } from '../lib/utils';
+import { fmtMoney, fmtQty, isPiece, today } from '../lib/utils';
 
 type Counts = Record<string, { cartons: number; eggs: number; touched: boolean }>;
 
@@ -35,17 +35,17 @@ export default function Stocktaking() {
     if (!diffs.length) return;
     if (!confirm(`هيتم تسجيل تسوية لـ ${diffs.length} صنف. متأكد؟`)) return;
     const reason: AdjustmentReason = isFirst ? 'opening' : 'stocktake';
-    for (const r of diffs) add('adjustments', { productId: r.p.id, eggs: r.diff, date, reason, notes: isFirst ? 'رصيد البداية' : `جرد: النظام ${fmtEggs(r.system)} - الفعلي ${fmtEggs(r.actual!)}` });
+    for (const r of diffs) add('adjustments', { productId: r.p.id, eggs: r.diff, date, reason, notes: isFirst ? 'رصيد البداية' : `جرد: النظام ${fmtQty(r.system, r.p)} - الفعلي ${fmtQty(r.actual!, r.p)}` });
     setCounts({});
     setDone(`تم حفظ الجرد لـ ${diffs.length} صنف ✓`);
   };
 
   return (
     <div className="space-y-5">
-      <PageHeader title="الجرد" subtitle="عد البيض الموجود فعلاً واكتبه هنا — البرنامج هيظبط الفرق في المخزون" />
+      <PageHeader title="الجرد" subtitle="عد البيض والأصناف الموجودة فعلاً واكتبها هنا — البرنامج هيظبط الفرق في المخزون" />
       {isFirst && (
         <div className="rounded-xl border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900">
-          👋 <b>أول مرة؟</b> لو عندك بيض في المحل دلوقتي، اكتب الكمية هنا عشان تبدأ برصيد صحيح (هيتسجل كـ "رصيد أول المدة").
+          👋 <b>أول مرة؟</b> لو عندك بيض أو بضاعة في المحل دلوقتي، اكتب الكمية هنا عشان تبدأ برصيد صحيح (هيتسجل كـ "رصيد أول المدة").
         </div>
       )}
       <Card
@@ -64,7 +64,7 @@ export default function Stocktaking() {
                 <th>الصنف</th>
                 <th>رصيد البرنامج</th>
                 <th>كراتين (فعلي)</th>
-                <th>بيض فرط (فعلي)</th>
+                <th>بيض فرط / قطع (فعلي)</th>
                 <th>الفرق</th>
                 <th>قيمة الفرق</th>
               </tr>
@@ -76,15 +76,19 @@ export default function Stocktaking() {
                 return (
                   <tr key={p.id}>
                     <td className="font-bold">{p.name}</td>
-                    <td className="whitespace-nowrap">{fmtEggs(stock[p.id] ?? 0, p.perCarton)}</td>
+                    <td className="whitespace-nowrap">{fmtQty(stock[p.id] ?? 0, p)}</td>
                     <td className="w-28">
-                      <NumInput value={counts[p.id]?.cartons ?? 0} step="1" onChange={v => setCount(p.id, { cartons: Math.floor(v) })} placeholder="—" />
+                      {isPiece(p) ? (
+                        <div className="text-center text-stone-300">—</div>
+                      ) : (
+                        <NumInput value={counts[p.id]?.cartons ?? 0} step="1" onChange={v => setCount(p.id, { cartons: Math.floor(v) })} placeholder="—" />
+                      )}
                     </td>
                     <td className="w-28">
                       <NumInput value={counts[p.id]?.eggs ?? 0} step="1" onChange={v => setCount(p.id, { eggs: Math.floor(v) })} placeholder="—" />
                     </td>
                     <td className={`num font-bold ${diff === null || diff === 0 ? 'text-stone-400' : diff > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                      {diff === null ? '—' : diff === 0 ? 'مظبوط ✓' : `${diff > 0 ? 'زيادة' : 'عجز'} ${fmtEggs(Math.abs(diff), p.perCarton)}`}
+                      {diff === null ? '—' : diff === 0 ? 'مظبوط ✓' : `${diff > 0 ? 'زيادة' : 'عجز'} ${fmtQty(Math.abs(diff), p)}`}
                     </td>
                     <td className="num">{diff ? fmtMoney(diff * (avg[p.id] ?? 0)) : ''}</td>
                   </tr>

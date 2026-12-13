@@ -1,4 +1,4 @@
-import type { DateStr, Product, PurchaseLine, SaleLine } from './types';
+import type { DateStr, Product, PurchaseLine, SaleLine, Settings } from './types';
 
 export const uid = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -87,3 +87,41 @@ export const purchaseLineTotal = (l: PurchaseLine, perCarton = 30) =>
   round2((num(l.cartons) + num(l.eggs) / perCarton) * num(l.cartonCost));
 
 export const perCartonOf = (products: Product[], id: string) => products.find(p => p.id === id)?.perCarton ?? 30;
+
+/* ---------- الأصناف بالقطعة ---------- */
+
+/** الصنف ده بيتباع بالقطعة (مش بيض)؟ */
+export const isPiece = (p?: Pick<Product, 'unit'>) => p?.unit === 'piece';
+
+export const productIcon = (p?: Pick<Product, 'unit'>) => (isPiece(p) ? '📦' : '🥚');
+
+export const fmtPieces = (n: number) => (n === 0 ? '0' : `${fmtNum(n)} قطعة`);
+
+/** الكمية بوحدة الصنف: "5 كرتونة و 3 بيضة" أو "12 قطعة" */
+export const fmtQty = (qty: number, p?: Product) => (isPiece(p) ? fmtPieces(qty) : fmtEggs(qty, p?.perCarton ?? 30));
+
+/** يجمع كميات سطور فيها أصناف مختلفة: البيض لوحده والقطع لوحدها */
+export function qtyTotals(products: Product[], lines: { productId: string; cartons: number; eggs: number }[]) {
+  let eggs = 0;
+  let pieces = 0;
+  for (const l of lines) {
+    const p = products.find(x => x.id === l.productId);
+    const q = lineEggs(l, p?.perCarton ?? 30);
+    if (isPiece(p)) pieces += q;
+    else eggs += q;
+  }
+  return { eggs, pieces };
+}
+
+/** "10 كرتونة + 4 قطعة" */
+export const fmtTotals = ({ eggs, pieces }: { eggs: number; pieces: number }) =>
+  [eggs ? fmtEggs(eggs) : '', pieces ? fmtPieces(pieces) : ''].filter(Boolean).join(' + ') || '0';
+
+/** وصف كمية سطر البيع: ["2 كرتونة × 150", "5 بيضة × 5.5"] أو ["3 قطعة × 10"] */
+export function saleLineParts(l: SaleLine, p?: Product, fmt: (n: number) => string = String): string[] {
+  if (isPiece(p)) return l.eggs ? [`${l.eggs} قطعة × ${fmt(l.eggPrice)}`] : [];
+  return [l.cartons ? `${l.cartons} كرتونة × ${fmt(l.cartonPrice)}` : '', l.eggs ? `${l.eggs} بيضة × ${fmt(l.eggPrice)}` : ''].filter(Boolean);
+}
+
+/** الحد اللي لو المخزون قل عنه يبقى "قرب يخلص" (بالبيض أو بالقطع) */
+export const lowStockLimit = (p: Product, s: Settings) => (isPiece(p) ? p.minStock ?? 5 : s.lowStockCartons * p.perCarton);

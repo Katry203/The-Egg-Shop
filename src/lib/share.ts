@@ -1,6 +1,6 @@
 import { partyStatement, type PeriodSummary } from './selectors';
 import type { DB, Party, Purchase, Sale } from './types';
-import { fmtDate, fmtEggs, fmtMoney, lineEggs, perCartonOf, saleLineTotal } from './utils';
+import { fmtDate, fmtMoney, fmtQty, fmtTotals, isPiece, lineEggs, saleLineParts, saleLineTotal } from './utils';
 
 /** رابط واتساب؛ لو فيه رقم مصري بيتحول لصيغة دولية */
 export function whatsappLink(text: string, phone?: string): string {
@@ -16,9 +16,7 @@ const productName = (db: DB, id: string) => db.products.find(p => p.id === id)?.
 
 export function saleText(db: DB, sale: Sale): string {
   const lines = sale.lines.map(l => {
-    const parts: string[] = [];
-    if (l.cartons) parts.push(`${l.cartons} كرتونة × ${l.cartonPrice}`);
-    if (l.eggs) parts.push(`${l.eggs} بيضة × ${l.eggPrice}`);
+    const parts = saleLineParts(l, db.products.find(p => p.id === l.productId));
     return `• ${productName(db, l.productId)}: ${parts.join(' + ')} = ${fmtMoney(saleLineTotal(l))}`;
   });
   const out = [`*${db.settings.shopName}*`, `فاتورة رقم ${sale.no} — ${fmtDate(sale.date)}`, '', ...lines, ''];
@@ -30,7 +28,10 @@ export function saleText(db: DB, sale: Sale): string {
 }
 
 export function purchaseText(db: DB, p: Purchase): string {
-  const lines = p.lines.map(l => `• ${productName(db, l.productId)}: ${fmtEggs(lineEggs(l, perCartonOf(db.products, l.productId)))} × ${l.cartonCost} للكرتونة`);
+  const lines = p.lines.map(l => {
+    const prod = db.products.find(x => x.id === l.productId);
+    return `• ${productName(db, l.productId)}: ${fmtQty(lineEggs(l, prod?.perCarton ?? 30), prod)} × ${l.cartonCost} ${isPiece(prod) ? 'للقطعة' : 'للكرتونة'}`;
+  });
   return [`*${db.settings.shopName}*`, `استلام رقم ${p.no} — ${fmtDate(p.date)}`, '', ...lines, '', `الإجمالي: ${fmtMoney(p.total)}`, `المدفوع: ${fmtMoney(p.paid)}`].join('\n');
 }
 
@@ -48,9 +49,9 @@ export function reportText(db: DB, r: PeriodSummary): string {
   return [
     `*${db.settings.shopName} — تقرير ${period}*`,
     '',
-    `🥚 استلام: ${fmtEggs(r.eggsIn) || '0'}`,
-    `🥚 بيع: ${fmtEggs(r.eggsSold) || '0'}`,
-    `🥚 كسر: ${r.eggsBroken} بيضة`,
+    `🚚 استلام: ${fmtTotals({ eggs: r.eggsIn, pieces: r.piecesIn })}`,
+    `🛒 بيع: ${fmtTotals({ eggs: r.eggsSold, pieces: r.piecesSold })}`,
+    `💥 كسر / تالف: ${[r.eggsBroken ? `${r.eggsBroken} بيضة` : '', r.piecesBroken ? `${r.piecesBroken} قطعة` : ''].filter(Boolean).join(' + ') || '0'}`,
     '',
     `💵 المبيعات: ${fmtMoney(r.salesTotal)}`,
     `🚚 دفعت للموردين: ${fmtMoney(r.paidToSuppliers)}`,

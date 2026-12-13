@@ -12,7 +12,7 @@ type Kind = 'supplier' | 'customer';
 const T = {
   supplier: {
     title: 'الموردين',
-    subtitle: 'اللي بتشتري منهم البيض — تابع ليهم كام وادفعلهم',
+    subtitle: 'اللي بتشتري منهم البيض والبضاعة — تابع ليهم كام وادفعلهم',
     one: 'مورد',
     balanceLabel: 'ليه عندك',
     totalLabel: 'إجمالي المستحق للموردين',

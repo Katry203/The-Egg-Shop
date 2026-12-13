@@ -8,7 +8,7 @@ import { stockByProduct } from '../lib/selectors';
 import { openWhatsApp, saleText } from '../lib/share';
 import { useToast } from '../lib/toast';
 import type { DB, Sale, SaleLine } from '../lib/types';
-import { fmtDate, fmtEggs, fmtMoney, lineEggs, perCartonOf, round2, saleLineTotal, today } from '../lib/utils';
+import { fmtDate, fmtMoney, fmtQty, fmtTotals, isPiece, lineEggs, perCartonOf, qtyTotals, round2, saleLineParts, saleLineTotal, today } from '../lib/utils';
 
 export default function Sales() {
   const { db, add, update, remove, nextNo } = useStore();
@@ -83,7 +83,12 @@ export default function Sales() {
     for (const l of valid) need[l.productId] = (need[l.productId] ?? 0) + lineEggs(l, perCartonOf(db.products, l.productId));
     const short = Object.entries(need).filter(([id, n]) => n > (stock[id] ?? 0));
     if (short.length) {
-      const msg = short.map(([id, n]) => `${db.products.find(p => p.id === id)?.name}: مطلوب ${fmtEggs(n)} والمتاح ${fmtEggs(stock[id] ?? 0)}`).join('\n');
+      const msg = short
+        .map(([id, n]) => {
+          const p = db.products.find(x => x.id === id);
+          return `${p?.name}: مطلوب ${fmtQty(n, p)} والمتاح ${fmtQty(stock[id] ?? 0, p)}`;
+        })
+        .join('\n');
       if (!confirm(`المخزون مش كفاية:\n${msg}\n\nتسجل البيع برضه؟`)) return;
     }
     const data = { date, customerId: customerId || undefined, lines: valid, discount, total, paid: paidValue, notes: notes.trim() || undefined };
@@ -98,7 +103,7 @@ export default function Sales() {
   };
 
   const customerName = (id?: string) => (id ? db.customers.find(c => c.id === id)?.name ?? '—' : 'عميل نقدي');
-  const eggsOf = (s: Sale) => s.lines.reduce((a, l) => a + lineEggs(l, perCartonOf(db.products, l.productId)), 0);
+  const qtyOf = (s: Sale) => qtyTotals(db.products, s.lines);
   const list = db.sales
     .filter(s => s.date >= range.from && s.date <= range.to)
     .filter(s => !q || String(s.no) === q.trim() || customerName(s.customerId).includes(q.trim()))
@@ -107,7 +112,7 @@ export default function Sales() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="المبيعات" subtitle="سجّل البيع بالكرتونة أو بالبيضة — المخزون والخزنة بيتحدثوا لوحدهم" />
+      <PageHeader title="المبيعات" subtitle="سجّل البيع بالكرتونة أو بالبيضة أو بالقطعة — المخزون والخزنة بيتحدثوا لوحدهم" />
 
       <div ref={formRef} className="scroll-mt-4">
         <Card
@@ -125,7 +130,12 @@ export default function Sales() {
             <div className="mb-4 rounded-xl bg-stone-50 p-3">
               <div className="mb-2 text-xs font-bold text-stone-500">⚡ بيع سريع — دوسة واحدة بتزوّد للفاتورة</div>
               <div className="flex flex-wrap gap-2">
-                {active.map(p => (
+                {active.map(p =>
+                  isPiece(p) ? (
+                    <button key={p.id} className="cursor-pointer rounded-lg border border-sky-200 bg-surface px-3 py-1.5 text-sm font-semibold hover:bg-sky-50" onClick={() => quickAdd(p.id, 'eggs')} title={`${fmtMoney(p.eggPrice)} للقطعة`}>
+                      + 📦 {p.name}
+                    </button>
+                  ) : (
                   <div key={p.id} className="flex overflow-hidden rounded-lg border border-brand-200 bg-surface text-sm">
                     <button className="cursor-pointer px-3 py-1.5 font-semibold hover:bg-brand-50" onClick={() => quickAdd(p.id, 'cartons')} title={`${fmtMoney(p.cartonPrice)} للكرتونة`}>
                       + كرتونة {p.name.replace('بيض ', '')}
@@ -134,7 +144,8 @@ export default function Sales() {
                       + بيضة
                     </button>
                   </div>
-                ))}
+                  ),
+                )}
               </div>
             </div>
           )}
@@ -220,7 +231,7 @@ export default function Sales() {
                     <td className="num text-stone-500">{s.no}</td>
                     <td className="num">{fmtDate(s.date)}</td>
                     <td>{customerName(s.customerId)}</td>
-                    <td className="whitespace-nowrap">{fmtEggs(eggsOf(s))}</td>
+                    <td className="whitespace-nowrap">{fmtTotals(qtyOf(s))}</td>
                     <td className="num font-bold">{fmtMoney(s.total)}</td>
                     <td className="num">{fmtMoney(s.paid)}</td>
                     <td>{s.paid >= s.total ? <Badge tone="green">مدفوعة</Badge> : <Badge tone="red">آجل {fmtMoney(s.total - s.paid)}</Badge>}</td>
@@ -250,7 +261,7 @@ export default function Sales() {
               <tfoot>
                 <tr>
                   <td colSpan={3}>الإجمالي</td>
-                  <td className="whitespace-nowrap">{fmtEggs(list.reduce((a, s) => a + eggsOf(s), 0))}</td>
+                  <td className="whitespace-nowrap">{fmtTotals(qtyTotals(db.products, list.flatMap(s => s.lines)))}</td>
                   <td className="num">{fmtMoney(list.reduce((a, s) => a + s.total, 0))}</td>
                   <td className="num">{fmtMoney(list.reduce((a, s) => a + s.paid, 0))}</td>
                   <td colSpan={2}></td>
@@ -292,8 +303,9 @@ function SaleReceipt({ db, sale }: { db: DB; sale: Sale }) {
             <tr key={i}>
               <td>{prod(l.productId)?.name ?? '—'}</td>
               <td>
-                {l.cartons > 0 && <div>{l.cartons} كرتونة × {l.cartonPrice}</div>}
-                {l.eggs > 0 && <div>{l.eggs} بيضة × {l.eggPrice}</div>}
+                {saleLineParts(l, prod(l.productId)).map(t => (
+                  <div key={t}>{t}</div>
+                ))}
               </td>
               <td className="num">{fmtMoney(saleLineTotal(l))}</td>
             </tr>

@@ -1,5 +1,5 @@
 import type { DB, Sale } from './types';
-import { fmtDate, fmtNum, saleLineTotal } from './utils';
+import { fmtDate, fmtNum, saleLineParts, saleLineTotal } from './utils';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -8,8 +8,9 @@ export function printSaleReceipt(db: DB, sale: Sale) {
   const customer = sale.customerId ? db.customers.find(c => c.id === sale.customerId)?.name ?? '' : 'عميل نقدي';
   const rows = sale.lines
     .map(l => {
-      const name = esc(db.products.find(p => p.id === l.productId)?.name ?? '—');
-      const qty = [l.cartons ? `${l.cartons} كرتونة × ${fmtNum(l.cartonPrice)}` : '', l.eggs ? `${l.eggs} بيضة × ${fmtNum(l.eggPrice)}` : ''].filter(Boolean).join('<br>');
+      const p = db.products.find(x => x.id === l.productId);
+      const name = esc(p?.name ?? '—');
+      const qty = saleLineParts(l, p, fmtNum).join('<br>');
       return `<tr><td>${name}<div class="q">${qty}</div></td><td class="n">${fmtNum(saleLineTotal(l))}</td></tr>`;
     })
     .join('');

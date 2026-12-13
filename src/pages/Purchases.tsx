@@ -7,7 +7,7 @@ import { useStore } from '../lib/db';
 import { supplierBalance } from '../lib/selectors';
 import { useToast } from '../lib/toast';
 import type { Purchase, PurchaseLine } from '../lib/types';
-import { fmtDate, fmtEggs, fmtMoney, lineEggs, perCartonOf, purchaseLineTotal, round2, today } from '../lib/utils';
+import { fmtDate, fmtMoney, fmtTotals, perCartonOf, purchaseLineTotal, qtyTotals, round2, today } from '../lib/utils';
 
 export default function Purchases() {
   const { db, add, update, remove, nextNo } = useStore();
@@ -68,19 +68,19 @@ export default function Purchases() {
       toast(`تم تعديل فاتورة الشراء #${editing.no}`);
     } else {
       const p = add('purchases', { no: nextNo('purchase'), ...data });
-      toast(`تم تسجيل استلام #${p.no} — ${fmtEggs(eggsOf(valid))}`);
+      toast(`تم تسجيل استلام #${p.no} — ${fmtTotals(qtyOf(valid))}`);
     }
     reset();
   };
 
   const list = db.purchases.filter(p => p.date >= range.from && p.date <= range.to).sort((a, b) => b.createdAt - a.createdAt);
   const supplierName = (id: string) => db.suppliers.find(s => s.id === id)?.name ?? '—';
-  const eggsOf = (ls: PurchaseLine[]) => ls.reduce((a, l) => a + lineEggs(l, perCartonOf(db.products, l.productId)), 0);
+  const qtyOf = (ls: PurchaseLine[]) => qtyTotals(db.products, ls);
   const productNames = (ls: PurchaseLine[]) => ls.map(l => db.products.find(p => p.id === l.productId)?.name).filter(Boolean).join('، ');
 
   return (
     <div className="space-y-5">
-      <PageHeader title="المشتريات (استلام بيض)" subtitle="كل بيض بتستلمه من مورد — بيزود المخزون، والباقي بيتسجل على حساب المورد" />
+      <PageHeader title="المشتريات (استلام بضاعة)" subtitle="كل بيض أو بضاعة بتستلمها من مورد — بيزود المخزون، والباقي بيتسجل على حساب المورد" />
 
       <div ref={formRef} className="scroll-mt-4">
       <Card
@@ -126,7 +126,7 @@ export default function Purchases() {
 
             <div className="mt-4 grid gap-3 border-t border-stone-100 pt-4 sm:grid-cols-3">
               <div className="rounded-xl bg-brand-50 p-3 ring-1 ring-brand-200">
-                <div className="text-xs text-brand-800">إجمالي الفاتورة ({fmtEggs(eggsOf(lines))})</div>
+                <div className="text-xs text-brand-800">إجمالي الفاتورة ({fmtTotals(qtyOf(lines))})</div>
                 <div className="num text-2xl font-extrabold text-brand-900">{fmtMoney(total)}</div>
               </div>
               <Field label="دفعت للمورد دلوقتي" hint={paidValue < total ? <span className="text-rose-600">هيتسجل على حسابه: {fmtMoney(total - paidValue)}</span> : 'خالص'}>
@@ -180,7 +180,7 @@ export default function Purchases() {
                     <td className="num">{fmtDate(p.date)}</td>
                     <td className="font-semibold">{supplierName(p.supplierId)}</td>
                     <td className="text-stone-600">{productNames(p.lines)}</td>
-                    <td className="whitespace-nowrap">{fmtEggs(eggsOf(p.lines))}</td>
+                    <td className="whitespace-nowrap">{fmtTotals(qtyOf(p.lines))}</td>
                     <td className="num font-bold">{fmtMoney(p.total)}</td>
                     <td className="num">{fmtMoney(p.paid)}</td>
                     <td>{p.paid >= p.total ? <Badge tone="green">خالص</Badge> : <Badge tone="red">باقي {fmtMoney(p.total - p.paid)}</Badge>}</td>
@@ -204,7 +204,7 @@ export default function Purchases() {
               <tfoot>
                 <tr>
                   <td colSpan={4}>الإجمالي</td>
-                  <td className="whitespace-nowrap">{fmtEggs(list.reduce((a, p) => a + eggsOf(p.lines), 0))}</td>
+                  <td className="whitespace-nowrap">{fmtTotals(qtyOf(list.flatMap(p => p.lines)))}</td>
                   <td className="num">{fmtMoney(list.reduce((a, p) => a + p.total, 0))}</td>
                   <td className="num">{fmtMoney(list.reduce((a, p) => a + p.paid, 0))}</td>
                   <td colSpan={2}></td>
