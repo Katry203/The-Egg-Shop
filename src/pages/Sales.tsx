@@ -1,14 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import LinesEditor from '../components/LinesEditor';
 import { Badge, Card, DateRange, Empty, Field, Modal, NumInput, PageHeader, TableWrap } from '../components/ui';
 import { useStore } from '../lib/db';
 import { newSaleLine } from '../lib/lines';
 import { printSaleReceipt } from '../lib/receipt';
-import { stockByProduct } from '../lib/selectors';
+import { customerBalance, stockByProduct } from '../lib/selectors';
 import { openWhatsApp, saleText } from '../lib/share';
 import { useToast } from '../lib/toast';
 import type { DB, Sale, SaleLine } from '../lib/types';
-import { fmtDate, fmtMoney, fmtQty, fmtTotals, isPiece, lineEggs, perCartonOf, qtyTotals, round2, saleLineParts, saleLineTotal, today } from '../lib/utils';
+import { fmtDate, fmtMoney, fmtQty, fmtTotals, hasCartons, isPiece, lineEggs, perCartonOf, qtyTotals, round2, saleLineParts, saleLineTotal, today } from '../lib/utils';
 
 export default function Sales() {
   const { db, add, update, remove, nextNo } = useStore();
@@ -17,7 +18,11 @@ export default function Sales() {
   const firstProduct = db.products.find(p => p.active);
   const [editing, setEditing] = useState<Sale | null>(null);
   const [date, setDate] = useState(today());
-  const [customerId, setCustomerId] = useState('');
+  // صفحة الآجل بتفتح الفاتورة جاهزة: ‎/sales?credit=1&customer=...
+  const [params] = useSearchParams();
+  const [credit, setCredit] = useState(params.get('credit') === '1');
+  const [customerId, setCustomerId] = useState(() => db.customers.find(c => c.id === params.get('customer'))?.id ?? '');
+  const [newCustomer, setNewCustomer] = useState<{ name: string; phone: string } | null>(null);
   const [lines, setLines] = useState<SaleLine[]>([newSaleLine(firstProduct)]);
   const [discount, setDiscount] = useState(0);
   const [paid, setPaid] = useState<number | null>(null);
@@ -36,7 +41,9 @@ export default function Sales() {
 
   const subtotal = round2(lines.reduce((a, l) => a + saleLineTotal(l), 0));
   const total = round2(Math.max(0, subtotal - discount));
-  const paidValue = paid ?? total;
+  const paidValue = paid ?? (credit ? 0 : total);
+  // اللي على العميل من قبل الفاتورة دي
+  const owedBefore = customerId ? round2(customerBalance(db, customerId) - (editing?.customerId === customerId ? editing.total - editing.paid : 0)) : 0;
 
   const reset = () => {
     setEditing(null);
@@ -45,6 +52,7 @@ export default function Sales() {
     setPaid(null);
     setNotes('');
     setCustomerId('');
+    setCredit(false);
     setDate(today());
     setError('');
   };
@@ -55,10 +63,21 @@ export default function Sales() {
     setCustomerId(s.customerId ?? '');
     setLines(s.lines.map(l => ({ ...l })));
     setDiscount(s.discount);
+    setCredit(s.paid < s.total);
     setPaid(s.paid === s.total ? null : s.paid);
     setNotes(s.notes ?? '');
     setError('');
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const saveCustomer = () => {
+    const name = newCustomer?.name.trim();
+    if (!name) return;
+    const existing = db.customers.find(c => c.name.trim() === name);
+    if (existing) toast(`${name} متسجل قبل كده، واخترناه`, { tone: 'info' });
+    setCustomerId((existing ?? add('customers', { name, phone: newCustomer?.phone.trim() || undefined, openingBalance: 0 })).id);
+    setNewCustomer(null);
+    setError('');
   };
 
   /** زرار البيع السريع: يزوّد كرتونة أو بيضة للصنف في الفاتورة */
@@ -74,9 +93,10 @@ export default function Sales() {
     setError('');
   };
 
-  const save = () => {
+  const save = (sendWhatsApp = false) => {
     const valid = lines.filter(l => l.productId && (l.cartons > 0 || l.eggs > 0));
     if (!valid.length) return setError('اكتب كمية لصنف واحد على الأقل');
+    if (credit && !customerId) return setError('اختار العميل اللي هياخد آجل، أو ضيفه من "+ عميل جديد"');
     if (paidValue > total) return setError('المدفوع أكبر من إجمالي الفاتورة');
     if (paidValue < total && !customerId) return setError('عشان تبيع آجل (باقي فلوس)، لازم تختار العميل');
     const need: Record<string, number> = {};
@@ -92,15 +112,22 @@ export default function Sales() {
       if (!confirm(`المخزون مش كفاية:\n${msg}\n\nتسجل البيع برضه؟`)) return;
     }
     const data = { date, customerId: customerId || undefined, lines: valid, discount, total, paid: paidValue, notes: notes.trim() || undefined };
+    let saved: Sale;
     if (editing) {
+      saved = { ...editing, ...data };
       update('sales', editing.id, data);
       toast(`تم تعديل فاتورة #${editing.no}`);
     } else {
       const sale = add('sales', { no: nextNo('sale'), ...data });
+      saved = sale;
       toast(`تم حفظ فاتورة #${sale.no} — ${fmtMoney(total)}`, { action: { label: '🖨 طباعة', onClick: () => printSaleReceipt(db, sale) } });
     }
+    if (sendWhatsApp) sendSale(saved);
     reset();
   };
+
+  /** يفتح واتساب والفاتورة مكتوبة؛ على رقم العميل لو متسجل، وإلا بتختار الشخص من واتساب */
+  const sendSale = (s: Sale) => openWhatsApp(saleText(db, s), db.customers.find(c => c.id === s.customerId)?.phone);
 
   const customerName = (id?: string) => (id ? db.customers.find(c => c.id === id)?.name ?? '—' : 'عميل نقدي');
   const qtyOf = (s: Sale) => qtyTotals(db.products, s.lines);
@@ -131,17 +158,17 @@ export default function Sales() {
               <div className="mb-2 text-xs font-bold text-stone-500">⚡ بيع سريع — دوسة واحدة بتزوّد للفاتورة</div>
               <div className="flex flex-wrap gap-2">
                 {active.map(p =>
-                  isPiece(p) ? (
+                  !hasCartons(p) ? (
                     <button key={p.id} className="cursor-pointer rounded-lg border border-sky-200 bg-surface px-3 py-1.5 text-sm font-semibold hover:bg-sky-50" onClick={() => quickAdd(p.id, 'eggs')} title={`${fmtMoney(p.eggPrice)} للقطعة`}>
                       + 📦 {p.name}
                     </button>
                   ) : (
                   <div key={p.id} className="flex overflow-hidden rounded-lg border border-brand-200 bg-surface text-sm">
                     <button className="cursor-pointer px-3 py-1.5 font-semibold hover:bg-brand-50" onClick={() => quickAdd(p.id, 'cartons')} title={`${fmtMoney(p.cartonPrice)} للكرتونة`}>
-                      + كرتونة {p.name.replace('بيض ', '')}
+                      + كرتونة {isPiece(p) ? `📦 ${p.name}` : p.name.replace('بيض ', '')}
                     </button>
-                    <button className="cursor-pointer border-s border-brand-200 px-2.5 py-1.5 text-stone-600 hover:bg-brand-50" onClick={() => quickAdd(p.id, 'eggs')} title={`${fmtMoney(p.eggPrice)} للبيضة`}>
-                      + بيضة
+                    <button className="cursor-pointer border-s border-brand-200 px-2.5 py-1.5 text-stone-600 hover:bg-brand-50" onClick={() => quickAdd(p.id, 'eggs')} title={`${fmtMoney(p.eggPrice)} ${isPiece(p) ? 'للقطعة' : 'للبيضة'}`}>
+                      {isPiece(p) ? '+ قطعة' : '+ بيضة'}
                     </button>
                   </div>
                   ),
@@ -150,13 +177,37 @@ export default function Sales() {
             </div>
           )}
 
+          <div className="mb-4 flex flex-wrap items-center gap-2" role="radiogroup" aria-label="طريقة الدفع">
+            {[
+              { value: false, label: '💵 كاش' },
+              { value: true, label: '📝 آجل' },
+            ].map(o => (
+              <button
+                key={o.label}
+                type="button"
+                role="radio"
+                aria-checked={credit === o.value}
+                className={`btn px-6 ${credit === o.value ? 'bg-brand-500 text-white' : 'border border-stone-300 bg-surface text-stone-600 hover:bg-stone-50'}`}
+                onClick={() => {
+                  setCredit(o.value);
+                  setPaid(null);
+                  setError('');
+                }}
+              >
+                {o.label}
+              </button>
+            ))}
+            {credit && <span className="text-sm text-stone-500">الفاتورة هتنزل على حساب العميل</span>}
+          </div>
+
           <div className="mb-4 grid gap-3 sm:grid-cols-3">
             <Field label="التاريخ">
               <input type="date" className="input" value={date} onChange={e => setDate(e.target.value || today())} />
             </Field>
-            <Field label="العميل" hint={customerId ? undefined : 'سيبها "عميل نقدي" لو البيع كاش'}>
+            <div>
+            <Field label={credit ? 'العميل *' : 'العميل'} hint={customerId || credit ? undefined : 'سيبها "عميل نقدي" لو البيع كاش'}>
               <select className="input" value={customerId} onChange={e => setCustomerId(e.target.value)}>
-                <option value="">عميل نقدي</option>
+                <option value="">{credit ? 'اختار العميل' : 'عميل نقدي'}</option>
                 {db.customers.map(c => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -164,6 +215,12 @@ export default function Sales() {
                 ))}
               </select>
             </Field>
+            {credit && (
+              <button type="button" className="mt-1 cursor-pointer text-xs font-bold text-brand-700" onClick={() => setNewCustomer({ name: '', phone: '' })}>
+                + عميل جديد
+              </button>
+            )}
+            </div>
             <Field label="ملاحظات">
               <input className="input" value={notes} onChange={e => setNotes(e.target.value)} placeholder="اختياري" />
             </Field>
@@ -179,7 +236,7 @@ export default function Sales() {
             <Field label="خصم">
               <NumInput value={discount} onChange={setDiscount} />
             </Field>
-            <Field label="المدفوع" hint={paidValue < total ? <span className="text-rose-600">باقي على العميل: {fmtMoney(total - paidValue)}</span> : 'الفاتورة متدفعة بالكامل'}>
+            <Field label={credit ? 'دفع جزء دلوقتي؟ (اختياري)' : 'المدفوع'} hint={paidValue < total ? <span className="text-rose-600">باقي على العميل: {fmtMoney(total - paidValue)}</span> : 'الفاتورة متدفعة بالكامل'}>
               <NumInput value={paidValue} onChange={setPaid} />
             </Field>
             <div className="rounded-xl bg-brand-50 p-3 ring-1 ring-brand-200">
@@ -188,10 +245,28 @@ export default function Sales() {
             </div>
           </div>
 
+          {credit && customerId && (
+            <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-stone-800">
+              <span>
+                {owedBefore < 0 ? 'ليه عندك مقدّم: ' : 'كان عليه: '}
+                <b className="num">{fmtMoney(Math.abs(owedBefore))}</b>
+              </span>
+              <span>
+                الفاتورة دي: <b className="num">{fmtMoney(total - paidValue)}</b>
+              </span>
+              <span>
+                هيبقى عليه: <b className="num text-rose-600">{fmtMoney(Math.max(0, owedBefore + total - paidValue))}</b>
+              </span>
+            </div>
+          )}
+
           {error && <div className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
-          <div className="mt-4 flex gap-2">
-            <button className="btn-primary px-8" onClick={save}>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button className="btn-primary px-8" onClick={() => save()}>
               {editing ? 'حفظ التعديل' : 'حفظ الفاتورة'}
+            </button>
+            <button className="btn-secondary" onClick={() => save(true)}>
+              📱 حفظ وإرسال واتساب
             </button>
             <button className="btn-secondary" onClick={reset}>
               {editing ? 'إلغاء' : 'مسح'}
@@ -242,6 +317,9 @@ export default function Sales() {
                       <button className="btn-ghost btn-sm" onClick={() => printSaleReceipt(db, s)} title="طباعة">
                         🖨
                       </button>
+                      <button className="btn-ghost btn-sm" onClick={() => sendSale(s)} title="إرسال واتساب" aria-label="إرسال واتساب">
+                        📱
+                      </button>
                       <button className="btn-ghost btn-sm" onClick={() => startEdit(s)}>
                         تعديل
                       </button>
@@ -273,6 +351,28 @@ export default function Sales() {
           <Empty>مفيش مبيعات في الفترة دي</Empty>
         )}
       </Card>
+
+      <Modal open={!!newCustomer} onClose={() => setNewCustomer(null)} title="عميل جديد">
+        {newCustomer && (
+          <form
+            className="space-y-3"
+            onSubmit={e => {
+              e.preventDefault();
+              saveCustomer();
+            }}
+          >
+            <Field label="الاسم *">
+              <input className="input" autoFocus value={newCustomer.name} onChange={e => setNewCustomer({ ...newCustomer, name: e.target.value })} />
+            </Field>
+            <Field label="التليفون" hint="عشان تبعتله الفاتورة على واتساب">
+              <input className="input" dir="ltr" value={newCustomer.phone} onChange={e => setNewCustomer({ ...newCustomer, phone: e.target.value })} />
+            </Field>
+            <button className="btn-primary" type="submit" disabled={!newCustomer.name.trim()}>
+              إضافة واختيار
+            </button>
+          </form>
+        )}
+      </Modal>
 
       <Modal open={!!viewing} onClose={() => setViewing(null)} title={`فاتورة بيع #${viewing?.no ?? ''}`}>
         {viewing && <SaleReceipt db={db} sale={viewing} />}

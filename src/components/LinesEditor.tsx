@@ -1,6 +1,6 @@
 import { newPurchaseLine, newSaleLine } from '../lib/lines';
 import type { Product, PurchaseLine, SaleLine } from '../lib/types';
-import { fmtNum, fmtQty, isPiece, purchaseLineTotal, saleLineTotal } from '../lib/utils';
+import { fmtNum, fmtQty, hasCartons, isPiece, purchaseLineTotal, saleLineTotal } from '../lib/utils';
 import { NumInput } from './ui';
 
 interface SaleProps {
@@ -38,10 +38,10 @@ export default function LinesEditor(props: SaleProps | PurchaseProps) {
 
   const onProduct = (i: number, id: string) => {
     const p = prod(id);
-    // الصنف بالقطعة ملوش كراتين: الكمية كلها بتتكتب في خانة العدد
-    const piece = isPiece(p) ? { cartons: 0 } : {};
-    if (props.mode === 'sale') set(i, { productId: id, cartonPrice: p?.cartonPrice ?? 0, eggPrice: p?.eggPrice ?? 0, ...piece });
-    else set(i, { productId: id, cartonCost: props.lastCost[id] ?? 0, ...piece });
+    // الصنف اللي ملوش كرتونة: الكمية كلها بتتكتب في خانة العدد
+    const fit = { perCarton: p?.perCarton, ...(hasCartons(p) ? {} : { cartons: 0 }) };
+    if (props.mode === 'sale') set(i, { productId: id, cartonPrice: p?.cartonPrice ?? 0, eggPrice: p?.eggPrice ?? 0, ...fit });
+    else set(i, { productId: id, cartonCost: props.lastCost[id] ?? 0, ...fit });
   };
 
   return (
@@ -70,6 +70,7 @@ export default function LinesEditor(props: SaleProps | PurchaseProps) {
               const p = prod(l.productId);
               const pc = p?.perCarton ?? 30;
               const piece = isPiece(p);
+              const noCarton = !hasCartons(p);
               const total = props.mode === 'sale' ? saleLineTotal(l as SaleLine) : purchaseLineTotal(l as PurchaseLine, pc);
               const avail = props.mode === 'sale' ? props.stock[l.productId] ?? 0 : null;
               return (
@@ -88,16 +89,23 @@ export default function LinesEditor(props: SaleProps | PurchaseProps) {
                     {avail !== null && l.productId && <div className={`mt-0.5 text-xs ${avail <= 0 ? 'text-rose-600' : 'text-stone-500'}`}>المتاح: {fmtQty(avail, p)}</div>}
                   </td>
                   <td className="w-24">
-                    {piece ? <Dash /> : <NumInput value={l.cartons} step="1" onChange={v => set(i, { cartons: Math.floor(v) })} />}
+                    {noCarton ? <Dash /> : <NumInput value={l.cartons} step="1" onChange={v => set(i, { cartons: Math.floor(v) })} />}
+                    {piece && !noCarton && (
+                      <label className="mt-1 flex items-center gap-1 text-xs whitespace-nowrap text-stone-500" title="لو الكرتونة دي فيها عدد مختلف غيّره هنا">
+                        فيها
+                        <NumInput className="min-w-14 px-1 py-0.5 text-center text-xs" value={l.perCarton ?? pc} step="1" min={1} onChange={v => set(i, { perCarton: Math.floor(v) })} />
+                        قطعة
+                      </label>
+                    )}
                   </td>
                   <td className="w-24">
-                    <NumInput value={l.eggs} step="1" onChange={v => set(i, { eggs: Math.floor(v) })} placeholder={piece ? 'العدد' : undefined} />
+                    <NumInput value={l.eggs} step="1" onChange={v => set(i, { eggs: Math.floor(v) })} placeholder={noCarton ? 'العدد' : undefined} />
                     {piece && <div className="mt-0.5 text-xs text-stone-500">قطعة</div>}
                   </td>
                   {props.mode === 'sale' ? (
                     <>
                       <td className="w-28">
-                        {piece ? <Dash /> : <NumInput value={(l as SaleLine).cartonPrice} onChange={v => set(i, { cartonPrice: v })} />}
+                        {noCarton ? <Dash /> : <NumInput value={(l as SaleLine).cartonPrice} onChange={v => set(i, { cartonPrice: v })} />}
                       </td>
                       <td className="w-24">
                         <NumInput value={(l as SaleLine).eggPrice} onChange={v => set(i, { eggPrice: v })} />

@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import DailyChart from '../components/DailyChart';
 import { Badge, Card, Empty, PageHeader, Stat } from '../components/ui';
+import { useAccount } from '../lib/account';
 import { useDB } from '../lib/db';
 import { cashBalance, customerBalance, periodSummary, stockByProduct, supplierBalance } from '../lib/selectors';
 import { addDays, dayName, fmtDate, fmtMoney, fmtQty, fmtTotals, lowStockLimit, productIcon, today } from '../lib/utils';
 
 export default function Dashboard() {
   const db = useDB();
+  const account = useAccount();
   const t = today();
   const s = periodSummary(db, t, t);
   const stock = stockByProduct(db);
@@ -55,7 +57,7 @@ export default function Dashboard() {
       {needBackup && (
         <div className="card flex flex-wrap items-center justify-between gap-3 border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-700">
           <span>
-            💾 {backupDays === null ? 'لسه ماخدتش نسخة احتياطية من بياناتك.' : `آخر نسخة احتياطية من ${backupDays} يوم.`} البيانات متخزنة على الجهاز ده بس — خد نسخة واحفظها في مكان تاني.
+            💾 {backupDays === null ? 'لسه ماخدتش نسخة احتياطية من بياناتك.' : `آخر نسخة احتياطية من ${backupDays} يوم.`} {!account && 'البيانات متخزنة على الجهاز ده بس — '}خد نسخة واحفظها في مكان تاني.
           </span>
           <Link to="/settings" className="btn-secondary btn-sm">
             خد نسخة دلوقتي
@@ -109,7 +111,7 @@ export default function Dashboard() {
                     <span className="whitespace-nowrap font-semibold">
                       {productIcon(p)} {p.name}
                     </span>
-                    <span className={`num text-sm font-bold ${low ? 'text-rose-600' : ''}`}>
+                    <span className={`num text-end text-sm font-bold whitespace-normal ${low ? 'text-rose-600' : ''}`}>
                       {fmtQty(q, p)} {low && <Badge tone="red">قرب يخلص</Badge>}
                     </span>
                   </li>

@@ -3,7 +3,7 @@ import { Card, Field, NumInput, PageHeader, TableWrap } from '../components/ui';
 import { useStore } from '../lib/db';
 import { avgCostPerEgg, stockByProduct } from '../lib/selectors';
 import type { AdjustmentReason } from '../lib/types';
-import { fmtMoney, fmtQty, isPiece, today } from '../lib/utils';
+import { fmtMoney, fmtQty, hasCartons, today } from '../lib/utils';
 
 type Counts = Record<string, { cartons: number; eggs: number; touched: boolean }>;
 
@@ -78,7 +78,7 @@ export default function Stocktaking() {
                     <td className="font-bold">{p.name}</td>
                     <td className="whitespace-nowrap">{fmtQty(stock[p.id] ?? 0, p)}</td>
                     <td className="w-28">
-                      {isPiece(p) ? (
+                      {!hasCartons(p) ? (
                         <div className="text-center text-stone-300">—</div>
                       ) : (
                         <NumInput value={counts[p.id]?.cartons ?? 0} step="1" onChange={v => setCount(p.id, { cartons: Math.floor(v) })} placeholder="—" />

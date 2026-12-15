@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Badge, Card, Empty, Field, Modal, NumInput, PageHeader, Stat, TableWrap } from '../components/ui';
 import { useStore } from '../lib/db';
 import { avgCostPerEgg, stockByProduct, stockMovements, movementLabels } from '../lib/selectors';
-import { fmtDate, fmtEggs, fmtMoney, fmtPieces, fmtQty, isPiece, lowStockLimit, productIcon, round2, today } from '../lib/utils';
+import { fmtDate, fmtEggs, fmtMoney, fmtPieces, fmtQty, hasCartons, isPiece, lowStockLimit, productIcon, round2, today } from '../lib/utils';
 
 export default function Inventory() {
   const { db, add, remove } = useStore();
@@ -59,9 +59,9 @@ export default function Inventory() {
               </div>
               <div className="num mt-2 text-2xl font-extrabold">{fmtQty(s, p)}</div>
               <div className="mt-1 text-xs text-stone-500">
-                {isPiece(p)
+                {!hasCartons(p)
                   ? `متوسط تكلفة القطعة ${fmtMoney(round2(avg[p.id] ?? 0))}`
-                  : `${s.toLocaleString('en-US')} بيضة • متوسط تكلفة الكرتونة ${fmtMoney(round2((avg[p.id] ?? 0) * p.perCarton))}`}
+                  : `${s.toLocaleString('en-US')} ${isPiece(p) ? 'قطعة' : 'بيضة'} • متوسط تكلفة الكرتونة ${fmtMoney(round2((avg[p.id] ?? 0) * p.perCarton))}`}
               </div>
             </div>
           );
@@ -150,7 +150,7 @@ function BreakageForm({ onSave, onCancel }: { onSave: (productId: string, eggs: 
   const [date, setDate] = useState(today());
   const [notes, setNotes] = useState('');
   const product = db.products.find(p => p.id === productId);
-  const piece = isPiece(product);
+  const piece = !hasCartons(product);
   const total = piece ? eggs : cartons * (product?.perCarton ?? 30) + eggs;
   return (
     <form
@@ -178,7 +178,7 @@ function BreakageForm({ onSave, onCancel }: { onSave: (productId: string, eggs: 
           <Field label="كراتين">
             <NumInput value={cartons} step="1" onChange={v => setCartons(Math.floor(v))} />
           </Field>
-          <Field label="بيض">
+          <Field label={isPiece(product) ? 'قطع' : 'بيض'}>
             <NumInput value={eggs} step="1" onChange={v => setEggs(Math.floor(v))} autoFocus />
           </Field>
         </div>

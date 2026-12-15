@@ -19,9 +19,14 @@ export default function Purchases() {
   const lastCost = useMemo(() => {
     const out: Record<string, number> = {};
     const sorted = [...db.purchases].sort((a, b) => a.createdAt - b.createdAt);
-    for (const p of sorted) for (const l of p.lines) out[l.productId] = l.cartonCost;
+    for (const p of sorted)
+      for (const l of p.lines) {
+        // لو آخر كرتونة كان فيها عدد مختلف، حوّل السعر لعدد الكرتونة الحالي
+        const pc = perCartonOf(db.products, l.productId);
+        out[l.productId] = round2((l.cartonCost / (l.perCarton ?? pc)) * pc);
+      }
     return out;
-  }, [db.purchases]);
+  }, [db.purchases, db.products]);
 
   const first = db.products.find(p => p.active);
   const [date, setDate] = useState(today());

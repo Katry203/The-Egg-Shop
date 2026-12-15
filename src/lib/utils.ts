@@ -61,7 +61,7 @@ export const fmtNum = (n: number) => moneyFmt.format(round2(n));
 export const fmtMoney = (n: number) => `${fmtNum(n)} ج.م`;
 
 /** يحوّل عدد بيض لنص زي "5 كرتونة و 12 بيضة" */
-export const fmtEggs = (eggs: number, perCarton = 30): string => {
+export const fmtEggs = (eggs: number, perCarton = 30, unit = 'بيضة'): string => {
   if (eggs === 0) return '0';
   const sign = eggs < 0 ? '-' : '';
   const abs = Math.abs(eggs);
@@ -69,7 +69,7 @@ export const fmtEggs = (eggs: number, perCarton = 30): string => {
   const e = abs % perCarton;
   const parts: string[] = [];
   if (c) parts.push(`${fmtNum(c)} كرتونة`);
-  if (e) parts.push(`${e} بيضة`);
+  if (e) parts.push(`${fmtNum(e)} ${unit}`);
   return sign + parts.join(' و ');
 };
 
@@ -78,13 +78,14 @@ export const splitEggs = (eggs: number, perCarton = 30) => ({
   eggs: (Math.abs(eggs) % perCarton) * Math.sign(eggs || 1),
 });
 
-export const lineEggs = (l: { cartons: number; eggs: number }, perCarton = 30) =>
-  num(l.cartons) * perCarton + num(l.eggs);
+/** كمية السطر بالبيضة أو بالقطعة — عدد الكرتونة المحفوظ في الفاتورة ليه الأولوية */
+export const lineEggs = (l: { cartons: number; eggs: number; perCarton?: number }, perCarton = 30) =>
+  num(l.cartons) * (l.perCarton ?? perCarton) + num(l.eggs);
 
 export const saleLineTotal = (l: SaleLine) => round2(num(l.cartons) * num(l.cartonPrice) + num(l.eggs) * num(l.eggPrice));
 
 export const purchaseLineTotal = (l: PurchaseLine, perCarton = 30) =>
-  round2((num(l.cartons) + num(l.eggs) / perCarton) * num(l.cartonCost));
+  round2((num(l.cartons) + num(l.eggs) / (l.perCarton ?? perCarton)) * num(l.cartonCost));
 
 export const perCartonOf = (products: Product[], id: string) => products.find(p => p.id === id)?.perCarton ?? 30;
 
@@ -93,15 +94,19 @@ export const perCartonOf = (products: Product[], id: string) => products.find(p 
 /** الصنف ده بيتباع بالقطعة (مش بيض)؟ */
 export const isPiece = (p?: Pick<Product, 'unit'>) => p?.unit === 'piece';
 
+/** الصنف ليه كرتونة؟ (كل البيض، وأي صنف متحدد ليه عدد في الكرتونة) */
+export const hasCartons = (p?: Pick<Product, 'unit' | 'perCarton'>) => !isPiece(p) || (p?.perCarton ?? 1) > 1;
+
 export const productIcon = (p?: Pick<Product, 'unit'>) => (isPiece(p) ? '📦' : '🥚');
 
 export const fmtPieces = (n: number) => (n === 0 ? '0' : `${fmtNum(n)} قطعة`);
 
-/** الكمية بوحدة الصنف: "5 كرتونة و 3 بيضة" أو "12 قطعة" */
-export const fmtQty = (qty: number, p?: Product) => (isPiece(p) ? fmtPieces(qty) : fmtEggs(qty, p?.perCarton ?? 30));
+/** الكمية بوحدة الصنف: "5 كرتونة و 3 بيضة" أو "2 كرتونة و 10 قطعة" أو "12 قطعة" */
+export const fmtQty = (qty: number, p?: Product) => 
+  !hasCartons(p) ? fmtPieces(qty) : fmtEggs(qty, p?.perCarton ?? 30, isPiece(p) ? 'قطعة' : 'بيضة');
 
 /** يجمع كميات سطور فيها أصناف مختلفة: البيض لوحده والقطع لوحدها */
-export function qtyTotals(products: Product[], lines: { productId: string; cartons: number; eggs: number }[]) {
+export function qtyTotals(products: Product[], lines: { productId: string; cartons: number; eggs: number; perCarton?: number }[]) {
   let eggs = 0;
   let pieces = 0;
   for (const l of lines) {
@@ -119,7 +124,8 @@ export const fmtTotals = ({ eggs, pieces }: { eggs: number; pieces: number }) =>
 
 /** وصف كمية سطر البيع: ["2 كرتونة × 150", "5 بيضة × 5.5"] أو ["3 قطعة × 10"] */
 export function saleLineParts(l: SaleLine, p?: Product, fmt: (n: number) => string = String): string[] {
-  if (isPiece(p)) return l.eggs ? [`${l.eggs} قطعة × ${fmt(l.eggPrice)}`] : [];
+  if (isPiece(p))
+    return [l.cartons ? `${l.cartons} كرتونة (${l.perCarton ?? p?.perCarton} قطعة) × ${fmt(l.cartonPrice)}` : '', l.eggs ? `${l.eggs} قطعة × ${fmt(l.eggPrice)}` : ''].filter(Boolean);
   return [l.cartons ? `${l.cartons} كرتونة × ${fmt(l.cartonPrice)}` : '', l.eggs ? `${l.eggs} بيضة × ${fmt(l.eggPrice)}` : ''].filter(Boolean);
 }
 

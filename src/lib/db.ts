@@ -50,15 +50,6 @@ export const normalizeDB = (raw: unknown): DB => {
   } as DB;
 };
 
-export const loadDB = (): DB => {
-  try {
-    const s = localStorage.getItem(STORAGE_KEY);
-    return s ? normalizeDB(JSON.parse(s)) : emptyDB();
-  } catch {
-    return emptyDB();
-  }
-};
-
 type Item<K extends CollectionKey> = DB[K][number];
 type NewItem<K extends CollectionKey> = Omit<Item<K>, 'id' | 'createdAt'> & Partial<Pick<Item<K>, 'id' | 'createdAt'>>;
 

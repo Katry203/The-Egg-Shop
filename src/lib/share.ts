@@ -1,12 +1,13 @@
 import { partyStatement, type PeriodSummary } from './selectors';
 import type { DB, Party, Purchase, Sale } from './types';
-import { fmtDate, fmtMoney, fmtQty, fmtTotals, isPiece, lineEggs, saleLineParts, saleLineTotal } from './utils';
+import { fmtDate, fmtMoney, fmtQty, fmtTotals, hasCartons, lineEggs, saleLineParts, saleLineTotal } from './utils';
 
 /** رابط واتساب؛ لو فيه رقم مصري بيتحول لصيغة دولية */
 export function whatsappLink(text: string, phone?: string): string {
-  let p = (phone ?? '').replace(/[^\d]/g, '');
+  let p = (phone ?? '').replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^\d]/g, '');
   if (p.startsWith('00')) p = p.slice(2);
   else if (p.startsWith('0')) p = '2' + p; // 01xxxxxxxxx → 201xxxxxxxxx
+  else if (/^1[0125]\d{8}$/.test(p)) p = '20' + p; // رقم مصري متسجل من غير الصفر
   return `https://wa.me/${p}?text=${encodeURIComponent(text)}`;
 }
 
@@ -30,7 +31,7 @@ export function saleText(db: DB, sale: Sale): string {
 export function purchaseText(db: DB, p: Purchase): string {
   const lines = p.lines.map(l => {
     const prod = db.products.find(x => x.id === l.productId);
-    return `• ${productName(db, l.productId)}: ${fmtQty(lineEggs(l, prod?.perCarton ?? 30), prod)} × ${l.cartonCost} ${isPiece(prod) ? 'للقطعة' : 'للكرتونة'}`;
+    return `• ${productName(db, l.productId)}: ${fmtQty(lineEggs(l, prod?.perCarton ?? 30), prod)} × ${l.cartonCost} ${hasCartons(prod) ? 'للكرتونة' : 'للقطعة'}`;
   });
   return [`*${db.settings.shopName}*`, `استلام رقم ${p.no} — ${fmtDate(p.date)}`, '', ...lines, '', `الإجمالي: ${fmtMoney(p.total)}`, `المدفوع: ${fmtMoney(p.paid)}`].join('\n');
 }

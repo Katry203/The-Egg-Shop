@@ -44,7 +44,7 @@ export function Stat({ label, value, hint, tone = 'default', icon }: { label: st
         <span>{label}</span>
         {icon && <span className="text-lg">{icon}</span>}
       </div>
-      <div className="num mt-1 text-xl font-extrabold text-stone-900">{value}</div>
+      <div className="num mt-1 text-xl font-extrabold whitespace-normal text-stone-900">{value}</div>
       {hint && <div className="mt-0.5 text-xs text-stone-500">{hint}</div>}
     </div>
   );

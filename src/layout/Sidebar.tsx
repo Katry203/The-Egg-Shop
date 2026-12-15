@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router-dom';
+import { useAccount } from '../lib/account';
 import { useDB } from '../lib/db';
 
 const groups = [
@@ -20,6 +21,7 @@ const groups = [
     items: [
       { name: 'الموردين', path: '/suppliers', icon: '🏭' },
       { name: 'العملاء', path: '/customers', icon: '👥' },
+      { name: 'الآجل والتحصيل', path: '/credit', icon: '📝' },
     ],
   },
   {
@@ -41,6 +43,7 @@ const groups = [
 
 export default function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const db = useDB();
+  const account = useAccount();
   return (
     <>
       {open && <div className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={onClose} />}
@@ -77,6 +80,21 @@ export default function Sidebar({ open, onClose }: { open: boolean; onClose: () 
             </div>
           ))}
         </nav>
+        {account && (
+          <div className="flex items-center justify-between gap-2 border-t border-stone-100 px-4 py-3">
+            <div className="min-w-0 text-xs">
+              <div dir="ltr" className="truncate text-end font-semibold text-stone-700" title={account.email}>
+                {account.email}
+              </div>
+              <div className={account.status === 'error' ? 'text-rose-600' : 'text-stone-500'}>
+                {account.status === 'error' ? 'مستني النت' : account.pending || account.status === 'syncing' ? 'بيحفظ...' : 'محفوظ على حسابك ✓'}
+              </div>
+            </div>
+            <button className="btn-secondary btn-sm shrink-0" onClick={account.signOut}>
+              خروج
+            </button>
+          </div>
+        )}
       </aside>
     </>
   );

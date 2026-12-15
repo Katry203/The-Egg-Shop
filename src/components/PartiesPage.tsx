@@ -236,7 +236,7 @@ function PaymentForm({ balance, balanceLabel, onSave, onCancel }: { balance: num
   );
 }
 
-function Statement({ kind, party }: { kind: Kind; party: Party }) {
+export function Statement({ kind, party }: { kind: Kind; party: Party }) {
   const { db } = useStore();
   const rows = partyStatement(db, kind, party.id);
   if (!rows.length) return <Empty>مفيش حركات</Empty>;

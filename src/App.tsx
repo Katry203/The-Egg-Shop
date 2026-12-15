@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { HashRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Sidebar from './layout/Sidebar';
 import TopNav from './layout/TopNav';
+import AuthGate from './components/AuthGate';
 import Toaster from './components/Toaster';
-import StoreProvider from './lib/StoreProvider';
 import Cashbox from './pages/Cashbox';
+import Credit from './pages/Credit';
 import Customers from './pages/Customers';
 import Dashboard from './pages/Dashboard';
 import Expenses from './pages/Expenses';
@@ -30,7 +31,7 @@ export default function App() {
   const mainRef = useRef<HTMLElement>(null);
   return (
     <Toaster>
-    <StoreProvider>
+    <AuthGate>
       <HashRouter>
         <div className="flex h-full">
           <Sidebar open={menu} onClose={() => setMenu(false)} />
@@ -47,6 +48,7 @@ export default function App() {
                   <Route path="/cashbox" element={<Cashbox />} />
                   <Route path="/suppliers" element={<Suppliers />} />
                   <Route path="/customers" element={<Customers />} />
+                  <Route path="/credit" element={<Credit />} />
                   <Route path="/inventory" element={<Inventory />} />
                   <Route path="/stocktaking" element={<Stocktaking />} />
                   <Route path="/products" element={<Products />} />
@@ -59,7 +61,7 @@ export default function App() {
           </div>
         </div>
       </HashRouter>
-    </StoreProvider>
+    </AuthGate>
     </Toaster>
   );
 }

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Card, Field, NumInput, PageHeader } from '../components/ui';
+import { useAccount } from '../lib/account';
 import { emptyDB, normalizeDB, useStore } from '../lib/db';
 import { demoDB } from '../lib/demo';
 import { useToast } from '../lib/toast';
@@ -8,6 +9,7 @@ import { today } from '../lib/utils';
 export default function Settings() {
   const { db, setSettings, replaceDB } = useStore();
   const s = db.settings;
+  const account = useAccount();
   const [newCat, setNewCat] = useState('');
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -80,7 +82,7 @@ export default function Settings() {
         </Card>
 
         <Card title="النسخ الاحتياطي">
-          <p className="mb-3 text-sm text-stone-600">البيانات متخزنة على الجهاز ده في المتصفح. خد نسخة احتياطية كل فترة واحفظها على فلاشة أو ابعتها لنفسك.</p>
+          <p className="mb-3 text-sm text-stone-600">{account ? 'البيانات محفوظة على حسابك، وبتفتح من أي جهاز تدخل منه.' : 'البيانات متخزنة على الجهاز ده في المتصفح.'} خد نسخة احتياطية كل فترة واحفظها على فلاشة أو ابعتها لنفسك.</p>
           <div className="flex flex-wrap gap-2">
             <button className="btn-primary" onClick={exportBackup}>
               ⬇ تنزيل نسخة احتياطية

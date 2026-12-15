@@ -2,7 +2,7 @@ export type ID = string;
 /** تاريخ بصيغة YYYY-MM-DD */
 export type DateStr = string;
 
-/** egg = بيض بيتباع بالكرتونة وبالبيضة، piece = صنف تاني بيتباع بالقطعة */
+/** egg = بيض بيتباع بالكرتونة وبالبيضة، piece = صنف تاني بيتباع بالقطعة (وبالكرتونة لو perCarton أكبر من 1) */
 export type ProductUnit = 'egg' | 'piece';
 
 export interface Product {
@@ -10,9 +10,9 @@ export interface Product {
   name: string;
   /** نوع الصنف (لو مش متحدد يبقى بيض — عشان البيانات القديمة) */
   unit?: ProductUnit;
-  /** عدد البيض في الكرتونة (افتراضي 30) — للأصناف بالقطعة دايماً 1 */
+  /** عدد البيض أو القطع في الكرتونة — 1 للصنف اللي ملوش كرتونة */
   perCarton: number;
-  /** سعر بيع الكرتونة — للأصناف بالقطعة = سعر القطعة */
+  /** سعر بيع الكرتونة — للصنف اللي ملوش كرتونة = سعر القطعة */
   cartonPrice: number;
   /** سعر بيع البيضة الواحدة — للأصناف بالقطعة = سعر القطعة */
   eggPrice: number;
@@ -39,6 +39,8 @@ export interface SaleLine {
   eggs: number;
   cartonPrice: number;
   eggPrice: number;
+  /** عدد القطع في الكرتونة وقت الفاتورة (لو مش موجود: عدد الصنف الحالي) */
+  perCarton?: number;
 }
 
 export interface Sale {
@@ -60,6 +62,8 @@ export interface PurchaseLine {
   eggs: number;
   /** سعر شراء الكرتونة */
   cartonCost: number;
+  /** عدد القطع في الكرتونة وقت الفاتورة (لو مش موجود: عدد الصنف الحالي) */
+  perCarton?: number;
 }
 
 export interface Purchase {
