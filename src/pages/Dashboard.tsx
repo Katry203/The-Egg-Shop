@@ -122,7 +122,7 @@ export default function Dashboard() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card title="فلوس ليها ناس عندك (الموردين)" actions={<Link to="/suppliers" className="text-xs font-semibold text-brand-700">الموردين ←</Link>}>
+        <Card title="ناس ليها فلوس عندك (الموردين)" actions={<Link to="/suppliers" className="text-xs font-semibold text-brand-700">الموردين ←</Link>}>
           {supplierDues.length ? (
             <ul className="divide-y divide-stone-100 text-sm">
               {supplierDues.slice(0, 6).map(({ p, bal }) => (
