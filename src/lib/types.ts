@@ -62,6 +62,8 @@ export interface PurchaseLine {
   eggs: number;
   /** سعر شراء الكرتونة */
   cartonCost: number;
+  /** سعر شراء القطعة لو السعر مكتوب بالقطعة (ساعتها cartonCost = السعر ده × عدد الكرتونة) */
+  pieceCost?: number;
   /** عدد القطع في الكرتونة وقت الفاتورة (لو مش موجود: عدد الصنف الحالي) */
   perCarton?: number;
 }

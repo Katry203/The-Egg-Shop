@@ -1,6 +1,6 @@
-import { newPurchaseLine, newSaleLine } from '../lib/lines';
+import { cartonCostOf, newPurchaseLine, newSaleLine, purchaseCost } from '../lib/lines';
 import type { Product, PurchaseLine, SaleLine } from '../lib/types';
-import { fmtNum, fmtQty, hasCartons, isPiece, purchaseLineTotal, saleLineTotal } from '../lib/utils';
+import { fmtNum, fmtQty, hasCartons, isPiece, lineEggs, purchaseLineTotal, round2, saleLineTotal } from '../lib/utils';
 import { NumInput } from './ui';
 
 interface SaleProps {
@@ -41,7 +41,13 @@ export default function LinesEditor(props: SaleProps | PurchaseProps) {
     // الصنف اللي ملوش كرتونة: الكمية كلها بتتكتب في خانة العدد
     const fit = { perCarton: p?.perCarton, ...(hasCartons(p) ? {} : { cartons: 0 }) };
     if (props.mode === 'sale') set(i, { productId: id, cartonPrice: p?.cartonPrice ?? 0, eggPrice: p?.eggPrice ?? 0, ...fit });
-    else set(i, { productId: id, cartonCost: props.lastCost[id] ?? 0, ...fit });
+    else set(i, { productId: id, ...purchaseCost(p, props.lastCost[id] ?? 0), ...fit });
+  };
+
+  // لو السعر مكتوب بالقطعة، سعر الكرتونة بيمشي مع عددها
+  const setPack = (i: number, l: SaleLine | PurchaseLine, perCarton: number) => {
+    const pieceCost = 'pieceCost' in l ? l.pieceCost : undefined;
+    set(i, pieceCost === undefined ? { perCarton } : { perCarton, cartonCost: cartonCostOf(pieceCost, perCarton) });
   };
 
   return (
@@ -93,7 +99,7 @@ export default function LinesEditor(props: SaleProps | PurchaseProps) {
                     {piece && !noCarton && (
                       <label className="mt-1 flex items-center gap-1 text-xs whitespace-nowrap text-stone-500" title="لو الكرتونة دي فيها عدد مختلف غيّره هنا">
                         فيها
-                        <NumInput className="min-w-14 px-1 py-0.5 text-center text-xs" value={l.perCarton ?? pc} step="1" min={1} onChange={v => set(i, { perCarton: Math.floor(v) })} />
+                        <NumInput className="min-w-14 px-1 py-0.5 text-center text-xs" value={l.perCarton ?? pc} step="1" min={1} onChange={v => setPack(i, l, Math.floor(v))} />
                         قطعة
                       </label>
                     )}
@@ -113,10 +119,19 @@ export default function LinesEditor(props: SaleProps | PurchaseProps) {
                     </>
                   ) : (
                     <td className="w-28">
-                      <NumInput value={(l as PurchaseLine).cartonCost} onChange={v => set(i, { cartonCost: v })} />
+                      {piece && !noCarton ? (
+                        <PackCost line={l as PurchaseLine} pack={l.perCarton ?? pc} onChange={patch => set(i, patch)} />
+                      ) : (
+                        <NumInput value={(l as PurchaseLine).cartonCost} onChange={v => set(i, { cartonCost: v })} />
+                      )}
                     </td>
                   )}
-                  <td className="num font-bold">{fmtNum(total)}</td>
+                  <td className="num font-bold">
+                    {fmtNum(total)}
+                    {props.mode === 'purchase' && piece && !noCarton && l.cartons > 0 && (
+                      <div className="mt-0.5 text-xs font-normal whitespace-nowrap text-stone-500">{fmtNum(lineEggs(l, pc))} قطعة</div>
+                    )}
+                  </td>
                   <td>
                     {props.lines.length > 1 && (
                       <button type="button" className="btn-ghost text-rose-500" onClick={() => removeLine(i)} title="حذف السطر">
@@ -134,6 +149,20 @@ export default function LinesEditor(props: SaleProps | PurchaseProps) {
         + إضافة صنف تاني
       </button>
     </div>
+  );
+}
+
+/** سعر شراء بضاعة ليها كرتونة: اكتب سعر القطعة أو سعر الكرتونة، والتاني بيتحسب لوحده */
+function PackCost({ line, pack, onChange }: { line: PurchaseLine; pack: number; onChange: (patch: Partial<PurchaseLine>) => void }) {
+  return (
+    <>
+      <NumInput value={round2(line.pieceCost ?? line.cartonCost / pack)} onChange={v => onChange({ pieceCost: v, cartonCost: cartonCostOf(v, pack) })} />
+      <div className="mt-0.5 text-xs text-stone-500">سعر القطعة</div>
+      <label className="mt-1 flex items-center gap-1 text-xs whitespace-nowrap text-stone-500" title="لو المورد محاسبك بالكرتونة اكتب سعرها هنا">
+        الكرتونة بـ
+        <NumInput className="min-w-16 px-1 py-0.5 text-center text-xs" value={round2(line.cartonCost)} onChange={v => onChange({ pieceCost: undefined, cartonCost: v })} />
+      </label>
+    </>
   );
 }
 
