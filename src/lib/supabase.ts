@@ -14,6 +14,15 @@ export const supabase = url && key ? createClient(url, key, { auth: { flowType: 
 /** الرابط اللي إيميلات Supabase ترجّع المستخدم عليه */
 export const appUrl = () => window.location.origin + window.location.pathname;
 
+/** يتأكد إن ده صاحب الحساب فعلاً، من غير ما يلمس الدخول الحالي. بيرجّع رسالة الخطأ أو null لو صح */
+export async function checkAccountPassword(email: string, password: string): Promise<string | null> {
+  const probe = createClient(url!, key!, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'egg-shop-check' } });
+  const { error } = await probe.auth.signInWithPassword({ email, password });
+  if (error) return error.code === 'invalid_credentials' ? 'باسورد الدخول غلط' : authErrorText(error);
+  void probe.auth.signOut({ scope: 'local' });
+  return null;
+}
+
 export function authErrorText(e: { code?: string; message?: string; name?: string }): string {
   switch (e.code) {
     case 'invalid_credentials':

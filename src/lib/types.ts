@@ -131,6 +131,12 @@ export interface PriceChange {
   createdAt: number;
 }
 
+/** باسورد الجرد متشفّر */
+export interface StockLock {
+  salt: string;
+  hash: string;
+}
+
 export interface Settings {
   shopName: string;
   openingCash: number;
@@ -139,6 +145,8 @@ export interface Settings {
   expenseCategories: string[];
   /** آخر مرة اتاخدت نسخة احتياطية */
   lastBackupAt?: number;
+  /** باسورد تعديل الجرد (لو مش موجود: لسه الباسورد الأولاني) */
+  stockLock?: StockLock;
 }
 
 export interface DB {

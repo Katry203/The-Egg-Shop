@@ -65,7 +65,8 @@ export default function StoreProvider({ user, children }: { user?: { id: string;
       setSettings: patch => shop.mutate(prev => ({ ...prev, settings: { ...prev.settings, ...patch } })),
       replaceDB: (next, label) => {
         const before = db;
-        shop.mutate(() => next);
+        // مسح البيانات أو استرجاع نسخة مايشيلش باسورد الجرد
+        shop.mutate(prev => ({ ...next, settings: { ...next.settings, stockLock: prev.settings.stockLock } }));
         if (label) toast(label, { action: { label: 'تراجع', onClick: () => shop.mutate(() => before) }, duration: 8000 });
       },
     };

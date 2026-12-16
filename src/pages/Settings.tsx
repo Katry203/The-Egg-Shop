@@ -16,7 +16,8 @@ export default function Settings() {
   const isEmpty = !db.sales.length && !db.purchases.length && !db.suppliers.length;
 
   const exportBackup = () => {
-    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+    const data = { ...db, settings: { ...db.settings, stockLock: undefined } };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `egg-shop-backup-${today()}.json`;
