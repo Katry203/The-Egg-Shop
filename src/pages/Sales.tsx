@@ -326,8 +326,9 @@ export default function Sales() {
                       <button
                         className="btn-ghost btn-sm text-rose-500"
                         onClick={() => {
-                          if (editing?.id === s.id) reset();
-                          remove('sales', s.id, `فاتورة بيع #${s.no}`);
+                          remove('sales', s.id, `فاتورة بيع #${s.no}`, () => {
+                            if (editing?.id === s.id) reset();
+                          });
                         }}
                       >
                         حذف

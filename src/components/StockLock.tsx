@@ -26,7 +26,7 @@ function SecretInput({ value, onChange, autoFocus }: { value: string; onChange: 
   );
 }
 
-/** يطلب باسورد الجرد، وينفّذ onOk لو صح */
+/** يطلب الرقم السري بتاع الجرد والحذف، وينفّذ onOk لو صح */
 export function AskStockPassword({ lock, title, okLabel, onOk, onClose }: { lock?: StockLock; title: string; okLabel: string; onOk: () => void; onClose: () => void }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -40,13 +40,13 @@ export function AskStockPassword({ lock, title, okLabel, onOk, onClose }: { lock
     setBusy(false);
     if (ok) return onOk();
     setPassword('');
-    setError('الباسورد غلط');
+    setError('الرقم السري غلط');
   };
 
   return (
     <Modal open onClose={onClose} title={title}>
       <form className="space-y-3" onSubmit={submit}>
-        <Field label="باسورد الجرد">
+        <Field label="الرقم السري">
           <SecretInput autoFocus value={password} onChange={setPassword} />
         </Field>
         {error && <div role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
@@ -63,7 +63,7 @@ export function AskStockPassword({ lock, title, okLabel, onOk, onClose }: { lock
   );
 }
 
-/** تغيير باسورد الجرد: لازم باسورد دخول الحساب (أو باسورد الجرد الحالي لو البرنامج شغال من غير حسابات) */
+/** تغيير الرقم السري: لازم باسورد دخول الحساب (أو باسورد الجرد الحالي لو البرنامج شغال من غير حسابات) */
 export function ChangeStockPassword({ lock, onSave, onClose }: { lock?: StockLock; onSave: (lock: StockLock) => void; onClose: () => void }) {
   const account = useAccount();
   const [current, setCurrent] = useState('');
@@ -75,12 +75,12 @@ export function ChangeStockPassword({ lock, onSave, onClose }: { lock?: StockLoc
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    if (password.length < MIN) return setError(`الباسورد لازم يكون ${MIN} حروف أو أرقام على الأقل`);
-    if (password !== again) return setError('الباسوردين مش زي بعض');
+    if (password.length < MIN) return setError(`الرقم السري لازم يكون ${MIN} أرقام أو حروف على الأقل`);
+    if (password !== again) return setError('الرقمين مش زي بعض');
     setBusy(true);
     setError('');
     try {
-      const wrong = account ? await checkAccountPassword(account.email, current) : (await checkStockLock(lock, current)) ? null : 'باسورد الجرد الحالي غلط';
+      const wrong = account ? await checkAccountPassword(account.email, current) : (await checkStockLock(lock, current)) ? null : 'الرقم السري الحالي غلط';
       if (wrong) {
         setError(wrong);
         setBusy(false);
@@ -88,13 +88,13 @@ export function ChangeStockPassword({ lock, onSave, onClose }: { lock?: StockLoc
       }
       onSave(await makeStockLock(password));
     } catch {
-      setError('المتصفح ده مش قادر يعمل الباسورد، جرّب من متصفح تاني');
+      setError('المتصفح ده مش قادر يحفظ الرقم السري، جرّب من متصفح تاني');
       setBusy(false);
     }
   };
 
   return (
-    <Modal open onClose={onClose} title="تغيير باسورد الجرد">
+    <Modal open onClose={onClose} title="تغيير الرقم السري (الجرد والحذف)">
       <form className="space-y-3" onSubmit={submit}>
         <p className="text-sm text-stone-600">
           {account ? (
@@ -102,13 +102,13 @@ export function ChangeStockPassword({ lock, onSave, onClose }: { lock?: StockLoc
               عشان نتأكد إنك صاحب الحساب، اكتب باسورد الدخول بتاع <b dir="ltr">{account.email}</b>
             </>
           ) : (
-            'اكتب باسورد الجرد الحالي الأول.'
+            'اكتب الرقم السري الحالي الأول.'
           )}
         </p>
-        <Field label={account ? 'باسورد الدخول للحساب' : 'باسورد الجرد الحالي'}>
+        <Field label={account ? 'باسورد الدخول للحساب' : 'الرقم السري الحالي'}>
           <SecretInput autoFocus value={current} onChange={setCurrent} />
         </Field>
-        <Field label="باسورد الجرد الجديد" hint="خليه غير باسورد الدخول">
+        <Field label="الرقم السري الجديد" hint="خليه غير باسورد الدخول">
           <SecretInput value={password} onChange={setPassword} />
         </Field>
         <Field label="اكتبه تاني">
@@ -117,7 +117,7 @@ export function ChangeStockPassword({ lock, onSave, onClose }: { lock?: StockLoc
         {error && <div role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
         <div className="flex flex-wrap gap-2">
           <button className="btn-primary" disabled={busy || !current}>
-            حفظ الباسورد
+            حفظ الرقم السري
           </button>
           <button type="button" className="btn-secondary" onClick={onClose}>
             إلغاء

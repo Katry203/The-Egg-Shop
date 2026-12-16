@@ -7,13 +7,13 @@ import { useToast } from '../lib/toast';
 import { today } from '../lib/utils';
 
 export default function Settings() {
-  const { db, setSettings, replaceDB } = useStore();
+  const { db, setSettings, replaceDB, guard } = useStore();
   const s = db.settings;
   const account = useAccount();
   const [newCat, setNewCat] = useState('');
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
-  const isEmpty = !db.sales.length && !db.purchases.length && !db.suppliers.length;
+  const isEmpty = !db.sales.length && !db.purchases.length && !db.suppliers.length && !db.customers.length && !db.expenses.length && !db.adjustments.length && !db.cashEntries.length;
 
   const exportBackup = () => {
     const data = { ...db, settings: { ...db.settings, stockLock: undefined } };
@@ -31,7 +31,7 @@ export default function Settings() {
     try {
       const data = normalizeDB(JSON.parse(await file.text()));
       if (!confirm(`استرجاع النسخة دي هيمسح البيانات الحالية ويحط مكانها:\n${data.sales.length} فاتورة بيع، ${data.purchases.length} فاتورة شراء.\nمتأكد؟`)) return;
-      replaceDB(data, 'تم استرجاع النسخة الاحتياطية');
+      guard('🔒 استرجاع نسخة احتياطية', 'استرجاع', () => replaceDB(data, 'تم استرجاع النسخة الاحتياطية'));
     } catch {
       toast('الملف ده مش نسخة احتياطية صحيحة', { tone: 'error' });
     }
@@ -60,7 +60,7 @@ export default function Settings() {
             {s.expenseCategories.map(c => (
               <span key={c} className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-3 py-1 text-sm">
                 {c}
-                <button className="text-stone-400 hover:text-rose-600" onClick={() => setSettings({ expenseCategories: s.expenseCategories.filter(x => x !== c) })} aria-label={`حذف ${c}`}>
+                <button className="text-stone-400 hover:text-rose-600" onClick={() => guard(`🔒 حذف: بند ${c}`, 'حذف', () => setSettings({ expenseCategories: s.expenseCategories.filter(x => x !== c) }))} aria-label={`حذف ${c}`}>
                   ×
                 </button>
               </span>
@@ -91,7 +91,11 @@ export default function Settings() {
             <button className="btn-secondary" onClick={() => fileRef.current?.click()}>
               ⬆ استرجاع نسخة
             </button>
-            <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={e => e.target.files?.[0] && importBackup(e.target.files[0])} />
+            <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={e => {
+                const file = e.target.files?.[0];
+                e.target.value = ''; // عشان ينفع يختار نفس الملف تاني
+                if (file) void importBackup(file);
+              }} />
           </div>
         </Card>
 
@@ -101,7 +105,9 @@ export default function Settings() {
             <button
               className="btn-secondary"
               onClick={() => {
-                if (isEmpty || confirm('ده هيمسح بياناتك الحالية ويحط بيانات تجريبية. متأكد؟')) replaceDB(demoDB(), 'تم تحميل البيانات التجريبية');
+                const load = () => replaceDB(demoDB(), 'تم تحميل البيانات التجريبية');
+                if (isEmpty) load();
+                else if (confirm('ده هيمسح بياناتك الحالية ويحط بيانات تجريبية. متأكد؟')) guard('🔒 تحميل بيانات تجريبية', 'تحميل', load);
               }}
             >
               🧪 تحميل بيانات تجريبية
@@ -109,7 +115,7 @@ export default function Settings() {
             <button
               className="btn-danger"
               onClick={() => {
-                if (confirm('هيتم مسح كل البيانات نهائياً (مبيعات، مشتريات، موردين...). خد نسخة احتياطية الأول لو محتاجها.\n\nمتأكد؟')) replaceDB(emptyDB(), 'تم مسح كل البيانات');
+                if (confirm('هيتم مسح كل البيانات نهائياً (مبيعات، مشتريات، موردين...). خد نسخة احتياطية الأول لو محتاجها.\n\nمتأكد؟')) guard('🔒 مسح كل البيانات', 'مسح', () => replaceDB(emptyDB(), 'تم مسح كل البيانات'));
               }}
             >
               مسح كل البيانات

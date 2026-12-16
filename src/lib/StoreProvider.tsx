@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import FullScreen from '../components/FullScreen';
+import { AskStockPassword } from '../components/StockLock';
 import { AccountContext, type Account } from './account';
 import { StoreContext, type Store } from './db';
 import { legacyDB, ShopStore } from './shopStore';
@@ -12,6 +13,8 @@ export default function StoreProvider({ user, children }: { user?: { id: string;
   const [shop] = useState(() => new ShopStore(user ? supabase : null, user?.id));
   const { db, phase, status, error, pending } = useSyncExternalStore(shop.subscribe, shop.getState);
   const toast = useToast();
+  /** عملية مستنية الرقم السري */
+  const [asking, setAsking] = useState<{ title: string; okLabel: string; action: () => void } | null>(null);
 
   useEffect(() => {
     shop.start();
@@ -30,12 +33,14 @@ export default function StoreProvider({ user, children }: { user?: { id: string;
         [key]: (prev[key] as { id: string }[]).map(x => (x.id === id ? { ...x, ...patch } : x)),
       }));
     };
-    const remove = (key: CollectionKey, id: string, label?: string) => {
-      const list = db[key] as { id: string }[];
+    const guard: Store['guard'] = (title, okLabel, action) => setAsking({ title, okLabel, action });
+    const removeNow = (key: CollectionKey, id: string, label: string) => {
+      // البيانات ممكن تكون اتحدّثت من جهاز تاني والشاشة مستنية الرقم السري
+      const list = shop.getState().db[key] as { id: string }[];
       const index = list.findIndex(x => x.id === id);
       const item = list[index];
       shop.mutate(prev => ({ ...prev, [key]: (prev[key] as { id: string }[]).filter(x => x.id !== id) }));
-      if (label && item)
+      if (item)
         toast(`اتحذف: ${label}`, {
           tone: 'info',
           action: {
@@ -51,6 +56,11 @@ export default function StoreProvider({ user, children }: { user?: { id: string;
           },
         });
     };
+    const remove: Store['remove'] = (key, id, label, after) =>
+      guard(`🔒 حذف: ${label}`, 'حذف', () => {
+        removeNow(key, id, label);
+        after?.();
+      });
     const nextNo: Store['nextNo'] = kind => {
       const n = db.counters[kind] + 1;
       shop.mutate(prev => ({ ...prev, counters: { ...prev.counters, [kind]: Math.max(prev.counters[kind], n) } }));
@@ -61,10 +71,11 @@ export default function StoreProvider({ user, children }: { user?: { id: string;
       add,
       update,
       remove,
+      guard,
       nextNo,
       setSettings: patch => shop.mutate(prev => ({ ...prev, settings: { ...prev.settings, ...patch } })),
       replaceDB: (next, label) => {
-        const before = db;
+        const before = shop.getState().db;
         // مسح البيانات أو استرجاع نسخة مايشيلش باسورد الجرد
         shop.mutate(prev => ({ ...next, settings: { ...next.settings, stockLock: prev.settings.stockLock } }));
         if (label) toast(label, { action: { label: 'تراجع', onClick: () => shop.mutate(() => before) }, duration: 8000 });
@@ -124,6 +135,18 @@ export default function StoreProvider({ user, children }: { user?: { id: string;
           </div>
         )}
         {children}
+        {asking && (
+          <AskStockPassword
+            lock={db.settings.stockLock}
+            title={asking.title}
+            okLabel={asking.okLabel}
+            onClose={() => setAsking(null)}
+            onOk={() => {
+              setAsking(null);
+              asking.action();
+            }}
+          />
+        )}
       </StoreContext.Provider>
     </AccountContext.Provider>
   );

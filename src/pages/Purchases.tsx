@@ -196,8 +196,9 @@ export default function Purchases() {
                       <button
                         className="btn-ghost btn-sm text-rose-500"
                         onClick={() => {
-                          if (editing?.id === p.id) reset();
-                          remove('purchases', p.id, `فاتورة شراء #${p.no}`);
+                          remove('purchases', p.id, `فاتورة شراء #${p.no}`, () => {
+                            if (editing?.id === p.id) reset();
+                          });
                         }}
                       >
                         حذف

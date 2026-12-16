@@ -57,7 +57,7 @@ export default function Stocktaking() {
         actions={
           <>
             <button className="btn-secondary" onClick={() => setDialog('set')}>
-              تغيير الباسورد
+              تغيير الرقم السري
             </button>
             {unlocked && (
               <button className="btn-secondary" onClick={lockNow}>
@@ -70,7 +70,7 @@ export default function Stocktaking() {
       {closed && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900">
           <span>
-            🔒 <b>الجرد مقفول.</b> تقدر تشوف الأرصدة، بس عشان تعدّل لازم الباسورد.
+            🔒 <b>الجرد مقفول.</b> تقدر تشوف الأرصدة، بس عشان تعدّل لازم الرقم السري.
           </span>
           <button className="btn-primary" onClick={() => setDialog('ask')}>
             🔓 فتح الجرد
@@ -162,7 +162,7 @@ export default function Stocktaking() {
             setSettings({ stockLock: next });
             lockNow();
             setDialog(null);
-            toast('تم تغيير باسورد الجرد 🔒');
+            toast('تم تغيير الرقم السري 🔒');
           }}
         />
       )}

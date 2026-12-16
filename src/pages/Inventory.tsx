@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { AskStockPassword } from '../components/StockLock';
 import { Badge, Card, Empty, Field, Modal, NumInput, PageHeader, Stat, TableWrap } from '../components/ui';
 import { useStore } from '../lib/db';
 import { avgCostPerEgg, stockByProduct, stockMovements, movementLabels } from '../lib/selectors';
@@ -11,10 +10,6 @@ export default function Inventory() {
   const avg = avgCostPerEgg(db);
   const [filter, setFilter] = useState('');
   const [breakage, setBreakage] = useState(false);
-  const lock = db.settings.stockLock;
-  /** حركة جرد مستنية الباسورد عشان تتحذف */
-  const [locked, setLocked] = useState<string | null>(null);
-  const removeMove = (id: string) => remove('adjustments', id, 'حركة المخزون');
   const moves = stockMovements(db).filter(m => !filter || m.productId === filter);
   const shown = moves.slice(0, 200);
 
@@ -117,7 +112,7 @@ export default function Inventory() {
                       <td className="text-stone-500">{m.ref}</td>
                       <td>
                         {m.adjustmentId && (
-                          <button className="btn-ghost btn-sm text-rose-500" onClick={() => (m.kind !== 'broken' ? setLocked(m.adjustmentId!) : removeMove(m.adjustmentId!))}>
+                          <button className="btn-ghost btn-sm text-rose-500" onClick={() => remove('adjustments', m.adjustmentId!, 'حركة المخزون')}>
                             حذف
                           </button>
                         )}
@@ -133,19 +128,6 @@ export default function Inventory() {
         )}
         {moves.length > shown.length && <div className="p-3 text-center text-xs text-stone-400">بيظهر آخر {shown.length} حركة بس</div>}
       </Card>
-
-      {locked && (
-        <AskStockPassword
-          lock={lock}
-          title="🔒 حذف حركة جرد"
-          okLabel="حذف"
-          onClose={() => setLocked(null)}
-          onOk={() => {
-            removeMove(locked);
-            setLocked(null);
-          }}
-        />
-      )}
 
       <Modal open={breakage} onClose={() => setBreakage(false)} title="تسجيل كسر / تالف">
         <BreakageForm

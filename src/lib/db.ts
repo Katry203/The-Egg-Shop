@@ -57,8 +57,10 @@ export interface Store {
   db: DB;
   add<K extends CollectionKey>(key: K, item: NewItem<K>): Item<K>;
   update<K extends CollectionKey>(key: K, id: string, patch: Partial<Item<K>>): void;
-  /** لو اتبعت label هيظهر إشعار فيه زرار تراجع */
-  remove<K extends CollectionKey>(key: K, id: string, label?: string): void;
+  /** بيطلب الرقم السري، وبعد الحذف يظهر إشعار فيه زرار تراجع وتتنفّذ after */
+  remove<K extends CollectionKey>(key: K, id: string, label: string, after?: () => void): void;
+  /** يطلب الرقم السري، وينفّذ action لو صح بس */
+  guard(title: string, okLabel: string, action: () => void): void;
   /** يحجز رقم الفاتورة التالي */
   nextNo(kind: 'sale' | 'purchase'): number;
   setSettings(patch: Partial<Settings>): void;
